@@ -15,7 +15,7 @@ flowchart LR
     C --> F[Tab 2: Conversational GenBI<br/>Charts, Tables & Narratives]
 ```
 
-### Why a Semantic Layer (Option A: Multi-Cube Star Schema)?
+### Why a Semantic Layer with Multi-Cube Star Schema?
 Rather than querying a pre-flattened view or allowing an LLM to write raw SQL directly against warehouse tables, **Cube Core** enforces:
 - **Proper Fact Granularity:** Separates historical transactional actuals (`fact_finance`) from monthly category-level predictions (`holt_winters_forecast`) without mismatched `NULL`-padded unions.
 - **Dynamic Join Resolution:** Resolves `many_to_one` joins across conformed dimensions (`dim_date`, `dim_geography`, `dim_product`, `dim_segment`) with primary-key fan-out protection.
