@@ -1,4 +1,4 @@
-# 📊 Enterprise Telecom GenBI Financial Intelligence Assistant
+# 📊 Enterprise GenBI Financial Intelligence Assistant
 
 A governed **Generative Business Intelligence (GenBI)** application that enables natural-language financial analysis and 2026 forecasting in **Ringgit Malaysia (MYR / RM)**. Built on a **Microsoft Fabric Lakehouse**, governed by a **Cube Core** Kimball Star Schema semantic layer, and powered by **Google Gemini** (`gemini-3.5-flash-lite`) with an interactive **Streamlit** + **Plotly** interface.
 
