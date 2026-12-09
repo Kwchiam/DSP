@@ -1,5 +1,6 @@
 import os
 import json
+import time
 import requests
 import pandas as pd
 import plotly.express as px
@@ -20,52 +21,85 @@ st.set_page_config(
 CUBE_API_URL = os.getenv("CUBE_API_URL", "http://localhost:4000/cubejs-api/v1/load")
 
 CUBE_SCHEMA = """
-Cube Name: sales_forecast
+Cube 1: fact_finance (Historical Actuals 2021-2025 in Ringgit Malaysia / MYR)
 
 Measures (Financial Aggregations):
-- sales_forecast.total_actual_revenue
-- sales_forecast.total_forecasted_revenue
-- sales_forecast.total_revenue
-- sales_forecast.total_profit
-- sales_forecast.total_cost
-- sales_forecast.total_marketing_spend
-- sales_forecast.total_sales_target
-- sales_forecast.total_units_sold
-- sales_forecast.order_count
+- fact_finance.total_gross_revenue
+- fact_finance.total_discount
+- fact_finance.total_revenue
+- fact_finance.total_direct_cost
+- fact_finance.total_gross_profit
+- fact_finance.total_operating_expense
+- fact_finance.total_marketing_spend
+- fact_finance.total_net_profit
+- fact_finance.total_operating_cash_flow
+- fact_finance.total_sales_target
+- fact_finance.total_units_sold
+- fact_finance.transaction_count
 
 Measures (Ratios & Unit Economics):
-- sales_forecast.profit_margin_pct
-- sales_forecast.marketing_roi_pct
-- sales_forecast.average_order_value
-- sales_forecast.average_selling_price
-- sales_forecast.unit_cost_avg
-- sales_forecast.profit_per_unit
-- sales_forecast.marketing_cost_per_order
+- fact_finance.gross_margin_pct
+- fact_finance.net_profit_margin_pct
+- fact_finance.marketing_roi_pct
+- fact_finance.target_achievement_pct
+- fact_finance.average_order_value
+- fact_finance.average_selling_price
+- fact_finance.profit_per_unit
 
-Segments (Pre-defined Filters):
-- sales_forecast.actuals_only
-- sales_forecast.forecast_only
-- sales_forecast.high_margin_orders
+Segments (Pre-defined Filters for fact_finance):
+- fact_finance.profitable_records
+- fact_finance.high_margin_records
 
-Time Dimensions:
-- sales_forecast.order_date
+Joined Time Dimensions (for fact_finance):
+- dim_date.order_date
 
-Dimensions:
-- sales_forecast.region
-- sales_forecast.country
-- sales_forecast.product_category
-- sales_forecast.product_name
-- sales_forecast.customer_segment
-- sales_forecast.sales_representative
-- sales_forecast.season
-- sales_forecast.is_forecast
+Joined Dimensions (for fact_finance):
+- dim_date.year (Number: 2021-2025)
+- dim_date.quarter (String: 'Q1', 'Q2', 'Q3', 'Q4')
+- dim_date.month (Number: 1-12)
+- dim_date.month_name (String: 'January' to 'December')
+- dim_date.year_month (String: e.g., '2024-06')
+- dim_date.is_forecast_year (Boolean)
+- dim_geography.region (String: 'APAC', 'EMEA', 'North America')
+- dim_geography.country
+- dim_product.product_category (String: 'Cloud Services', 'Cybersecurity', 'Connectivity & Broadband', 'Data Centre', 'Managed IT & Analytics')
+- dim_product.product_name
+- dim_segment.customer_segment
+
+---
+
+Cube 2: holt_winters_forecast (2026 Monthly Predictions & 95% Confidence Intervals in MYR)
+
+Measures:
+- holt_winters_forecast.total_forecast_revenue
+- holt_winters_forecast.total_revenue_lower_95
+- holt_winters_forecast.total_revenue_upper_95
+- holt_winters_forecast.total_forecast_net_profit
+- holt_winters_forecast.total_net_profit_lower_95
+- holt_winters_forecast.total_net_profit_upper_95
+- holt_winters_forecast.forecast_profit_margin_pct
+
+Time Dimensions (for holt_winters_forecast):
+- holt_winters_forecast.forecast_month
+
+Dimensions (for holt_winters_forecast):
+- holt_winters_forecast.year (Number: 2026)
+- holt_winters_forecast.quarter
+- holt_winters_forecast.month
+- holt_winters_forecast.year_month
+- holt_winters_forecast.product_category
+
+STAR SCHEMA RULES:
+- Never mix measures from fact_finance and holt_winters_forecast in a single query.
+- holt_winters_forecast does NOT join to dim_geography or dim_segment (forecasts are by product_category and forecast_month only).
+- When querying holt_winters_forecast without filtering to a single product_category, always add a filter excluding product_category = "All Categories" to prevent double-counting.
 """
 
 STARTER_PROMPTS = [
-    "Compare actual vs forecasted revenue by month",
-    "Show total revenue and profit margin % by product category",
+    "Show monthly historical revenue and net profit trend",
+    "Show total revenue and net profit margin % by product category",
     "Which region has the highest marketing ROI %?",
-    "Compare actuals vs forecast for 2026 across customer segments",
+    "Show 2026 forecasted revenue and 95% confidence bounds by product category",
 ]
 
 
@@ -93,12 +127,43 @@ if "pending_prompt" not in st.session_state:
 # =============================================================================
 # 3. CUBE CORE DATA & VISUALIZATION HELPERS
 # =============================================================================
+def sanitize_forecast_payload(payload: dict) -> dict:
+    """Prevents double-counting on holt_winters_forecast by excluding 'All Categories'."""
+    cleaned = json.loads(json.dumps(payload))
+    query = cleaned.get("query", {})
+    measures = query.get("measures", [])
+    filters = query.get("filters", [])
+
+    uses_forecast = any(m.startswith("holt_winters_forecast.") for m in measures)
+    has_cat_filter = any(
+        f.get("member") == "holt_winters_forecast.product_category" for f in filters
+    )
+
+    if uses_forecast and not has_cat_filter:
+        filters.append({
+            "member": "holt_winters_forecast.product_category",
+            "operator": "notEquals",
+            "values": ["All Categories"],
+        })
+        query["filters"] = filters
+        cleaned["query"] = query
+
+    return cleaned
+
+
 def execute_cube_query(payload: dict) -> list[dict]:
-    """Executes a live POST request against Cube Core and surfaces detailed API errors."""
-    response = requests.post(CUBE_API_URL, json=payload, timeout=30)
-    if not response.ok:
+    """Executes a live POST request against Cube Core with Continue-Wait handling."""
+    safe_payload = sanitize_forecast_payload(payload)
+    for _ in range(8):
+        response = requests.post(CUBE_API_URL, json=safe_payload, timeout=30)
+        if response.status_code == 200:
+            body = response.json()
+            if body.get("error") == "Continue wait":
+                time.sleep(1.5)
+                continue
+            return body.get("data", [])
         raise ValueError(f"Cube API HTTP {response.status_code}: {response.text}")
-    return response.json().get("data", [])
+    raise ValueError("Cube Core query timed out waiting for SQL response.")
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -106,17 +171,34 @@ def fetch_cached_dashboard_df(payload_json: str) -> pd.DataFrame:
     """Caches Executive Summary queries for 5 minutes so chat turns stay fast."""
     data = execute_cube_query(json.loads(payload_json))
     df = pd.DataFrame(data)
+    text_suffixes = (
+        ".month",
+        "order_date",
+        "forecast_month",
+        "year_month",
+        "quarter",
+        "month_name",
+        "region",
+        "country",
+        "product_category",
+        "product_name",
+        "customer_segment",
+    )
     for col in df.columns:
-        # Convert numeric strings returned by Cube SQL drivers into floats
-        if col != "sales_forecast.order_date.month" and not col.endswith(("region", "country", "product_category", "product_name", "customer_segment", "season")):
-            df[col] = pd.to_numeric(df[col], errors="ignore")
+        if not col.endswith(text_suffixes):
+            try:
+                df[col] = pd.to_numeric(df[col])
+            except (ValueError, TypeError):
+                pass
     return df
 
 
 def format_col_label(col_name: str) -> str:
-    """Turns 'sales_forecast.total_actual_revenue' into 'Total Actual Revenue'."""
-    clean = col_name.replace("sales_forecast.", "").replace(".month", "").replace("_", " ")
-    return clean.title()
+    """Turns 'fact_finance.total_revenue' into 'Total Revenue'."""
+    clean = col_name.replace(".month", "")
+    if "." in clean:
+        clean = clean.split(".")[-1]
+    return clean.replace("_", " ").title()
 
 
 def build_plotly_chart(df: pd.DataFrame, chart_config: dict):
@@ -195,15 +277,15 @@ Current User Question: {user_query}
 STRICT RULES:
 1. Return a JSON object with exactly two top-level keys: "cube_payload" and "chart_config".
 2. Inside "cube_payload", the root key MUST be "query".
-3. Use "measures" (array of strings) for numeric aggregations and "dimensions" (array of strings) for grouping.
-4. For time series, use "timeDimensions": [{{"dimension": "sales_forecast.order_date", "granularity": "month"}}].
-5. DO NOT add a "dateRange" inside "timeDimensions" unless the user explicitly specifies a time period (e.g., "in 2026", "last year").
-6. When grouping by month in "timeDimensions", the returned column name in the data will be "sales_forecast.order_date.month".
+3. Use "measures" (array of strings) for numeric aggregations and "dimensions" (array of strings) for grouping. Never mix fact_finance and holt_winters_forecast measures in one query.
+4. For historical time series, use "timeDimensions": [{{"dimension": "dim_date.order_date", "granularity": "month"}}]. For 2026 forecast time series, use "timeDimensions": [{{"dimension": "holt_winters_forecast.forecast_month", "granularity": "month"}}].
+5. DO NOT add a "dateRange" inside "timeDimensions" unless the user explicitly specifies a time period (e.g., "in 2024", "last year").
+6. When grouping by month in "timeDimensions", the returned column name in the data will be "dim_date.order_date.month" or "holt_winters_forecast.forecast_month.month".
 7. Inside "chart_config", specify:
-   - "type": "line" (for time series), "bar" (for category comparisons), or "none" (for single scalar KPIs).
-   - "x": exact column name for the x-axis (e.g., "sales_forecast.order_date.month" or "sales_forecast.region").
-   - "y": array of 1 to 2 exact measure names to plot.
-   - "title": concise chart title.
+  - "type": "line" (for time series), "bar" (for category comparisons), or "none" (for single scalar KPIs).
+  - "x": exact column name for the x-axis (e.g., "dim_date.order_date.month", "holt_winters_forecast.forecast_month.month", "dim_geography.region", or "dim_product.product_category").
+  - "y": array of 1 to 2 exact measure names to plot.
+  - "title": concise chart title.
 """
     response = client.models.generate_content(
         model=model_name,
@@ -254,18 +336,17 @@ def generate_insight_and_followups(
     raw_data: list[dict],
 ) -> dict:
     """Produces an executive narrative summary plus 3 contextual follow-up questions."""
-    # Cap rows passed to LLM context to stay fast and token-efficient
     sample_data = raw_data[:60]
 
     prompt = f"""
-You are a Senior Financial Data Analyst presenting results from a governed semantic layer.
+You are a Senior Financial Data Analyst presenting results from a governed semantic layer in Ringgit Malaysia (RM).
 
 User Question: "{user_query}"
 Query Results ({len(raw_data)} total rows; showing up to 60):
 {json.dumps(sample_data)}
 
 Return a JSON object with exactly two keys:
-1. "summary": A concise, executive-ready Markdown summary directly answering the question with specific numbers, trends, or anomalies. Do not mention JSON or database internals.
+1. "summary": A concise, executive-ready Markdown summary directly answering the question with specific numbers (formatted in RM), trends, or anomalies. Do not mention JSON or database internals.
 2. "follow_ups": An array of 3 short, insightful follow-up questions the business user should explore next based on these findings.
 """
     response = client.models.generate_content(
@@ -329,79 +410,108 @@ with st.sidebar:
 # =============================================================================
 # 6. EXECUTIVE SUMMARY DASHBOARD (TAB 1)
 # =============================================================================
-def build_dashboard_filters() -> list[dict]:
+def build_fact_filters() -> list[dict]:
     filters = []
     if selected_regions:
         filters.append({
-            "member": "sales_forecast.region",
+            "member": "dim_geography.region",
             "operator": "equals",
             "values": selected_regions,
         })
     if selected_categories:
         filters.append({
-            "member": "sales_forecast.product_category",
+            "member": "dim_product.product_category",
             "operator": "equals",
             "values": selected_categories,
         })
     return filters
 
 
-def render_executive_dashboard():
-    filters = build_dashboard_filters()
+def build_forecast_filters() -> list[dict]:
+    if selected_categories:
+        return [{
+            "member": "holt_winters_forecast.product_category",
+            "operator": "equals",
+            "values": selected_categories,
+        }]
+    return [{
+        "member": "holt_winters_forecast.product_category",
+        "operator": "notEquals",
+        "values": ["All Categories"],
+    }]
 
-    kpi_payload = {
+
+def render_executive_dashboard():
+    fact_filters = build_fact_filters()
+    forecast_filters = build_forecast_filters()
+
+    kpi_fact_payload = {
         "query": {
             "measures": [
-                "sales_forecast.total_actual_revenue",
-                "sales_forecast.total_forecasted_revenue",
-                "sales_forecast.profit_margin_pct",
-                "sales_forecast.marketing_roi_pct",
+                "fact_finance.total_revenue",
+                "fact_finance.net_profit_margin_pct",
+                "fact_finance.marketing_roi_pct",
             ],
-            "filters": filters,
+            "filters": fact_filters,
         }
     }
-    trend_payload = {
+    kpi_forecast_payload = {
         "query": {
             "measures": [
-                "sales_forecast.total_actual_revenue",
-                "sales_forecast.total_forecasted_revenue",
+                "holt_winters_forecast.total_forecast_revenue",
             ],
+            "filters": forecast_filters,
+        }
+    }
+    hist_trend_payload = {
+        "query": {
+            "measures": ["fact_finance.total_revenue"],
             "timeDimensions": [{
-                "dimension": "sales_forecast.order_date",
+                "dimension": "dim_date.order_date",
                 "granularity": "month",
             }],
-            "filters": filters,
+            "filters": fact_filters,
+        }
+    }
+    fc_trend_payload = {
+        "query": {
+            "measures": ["holt_winters_forecast.total_forecast_revenue"],
+            "timeDimensions": [{
+                "dimension": "holt_winters_forecast.forecast_month",
+                "granularity": "month",
+            }],
+            "filters": forecast_filters,
         }
     }
     cat_payload = {
         "query": {
             "measures": [
-                "sales_forecast.total_revenue",
-                "sales_forecast.total_profit",
+                "fact_finance.total_revenue",
+                "fact_finance.total_net_profit",
             ],
-            "dimensions": ["sales_forecast.product_category"],
-            "filters": filters,
+            "dimensions": ["dim_product.product_category"],
+            "filters": fact_filters,
         }
     }
 
     try:
-        kpi_df = fetch_cached_dashboard_df(json.dumps(kpi_payload, sort_keys=True))
-        trend_df = fetch_cached_dashboard_df(json.dumps(trend_payload, sort_keys=True))
+        kpi_fact_df = fetch_cached_dashboard_df(json.dumps(kpi_fact_payload, sort_keys=True))
+        kpi_fc_df = fetch_cached_dashboard_df(json.dumps(kpi_forecast_payload, sort_keys=True))
+        hist_trend_df = fetch_cached_dashboard_df(json.dumps(hist_trend_payload, sort_keys=True))
+        fc_trend_df = fetch_cached_dashboard_df(json.dumps(fc_trend_payload, sort_keys=True))
         cat_df = fetch_cached_dashboard_df(json.dumps(cat_payload, sort_keys=True))
 
         # Row 1: Executive KPI Cards
-        if not kpi_df.empty:
-            row = kpi_df.iloc[0]
-            actual_rev = float(row.get("sales_forecast.total_actual_revenue") or 0)
-            forecast_rev = float(row.get("sales_forecast.total_forecasted_revenue") or 0)
-            margin_pct = float(row.get("sales_forecast.profit_margin_pct") or 0)
-            mkt_roi = float(row.get("sales_forecast.marketing_roi_pct") or 0)
+        actual_rev = float(kpi_fact_df.iloc[0].get("fact_finance.total_revenue") or 0) if not kpi_fact_df.empty else 0
+        forecast_rev = float(kpi_fc_df.iloc[0].get("holt_winters_forecast.total_forecast_revenue") or 0) if not kpi_fc_df.empty else 0
+        margin_pct = float(kpi_fact_df.iloc[0].get("fact_finance.net_profit_margin_pct") or 0) if not kpi_fact_df.empty else 0
+        mkt_roi = float(kpi_fact_df.iloc[0].get("fact_finance.marketing_roi_pct") or 0) if not kpi_fact_df.empty else 0
 
-            c1, c2, c3, c4 = st.columns(4)
-            c1.metric("Actual Revenue", f"${actual_rev:,.0f}")
-            c2.metric("Forecasted Revenue", f"${forecast_rev:,.0f}")
-            c3.metric("Profit Margin", f"{margin_pct:.1f}%")
-            c4.metric("Marketing ROI", f"{mkt_roi:.1f}%")
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Actual Revenue", f"RM {actual_rev:,.0f}")
+        c2.metric("Forecasted Revenue (2026)", f"RM {forecast_rev:,.0f}")
+        c3.metric("Net Profit Margin", f"{margin_pct:.1f}%")
+        c4.metric("Marketing ROI", f"{mkt_roi:.1f}%")
 
         st.markdown("---")
 
@@ -409,20 +519,40 @@ def render_executive_dashboard():
         left_col, right_col = st.columns([1.35, 1])
 
         with left_col:
-            if not trend_df.empty and "sales_forecast.order_date.month" in trend_df.columns:
-                trend_df = trend_df.sort_values("sales_forecast.order_date.month")
+            frames = []
+            if not hist_trend_df.empty and "dim_date.order_date.month" in hist_trend_df.columns:
+                frames.append(
+                    hist_trend_df.rename(columns={
+                        "dim_date.order_date.month": "Month",
+                        "fact_finance.total_revenue": "Actual Revenue",
+                    })
+                )
+            if not fc_trend_df.empty and "holt_winters_forecast.forecast_month.month" in fc_trend_df.columns:
+                frames.append(
+                    fc_trend_df.rename(columns={
+                        "holt_winters_forecast.forecast_month.month": "Month",
+                        "holt_winters_forecast.total_forecast_revenue": "Forecasted Revenue",
+                    })
+                )
+
+            if frames:
+                trend_df = (
+                    pd.merge(frames[0], frames[1], on="Month", how="outer")
+                    if len(frames) == 2
+                    else frames[0]
+                )
+                trend_df = trend_df.sort_values("Month")
+                y_series = [c for c in ["Actual Revenue", "Forecasted Revenue"] if c in trend_df.columns]
+
                 fig_trend = px.line(
                     trend_df,
-                    x="sales_forecast.order_date.month",
-                    y=[
-                        "sales_forecast.total_actual_revenue",
-                        "sales_forecast.total_forecasted_revenue",
-                    ],
+                    x="Month",
+                    y=y_series,
                     title="Monthly Actual vs. Forecasted Revenue",
                     markers=True,
                     labels={
-                        "sales_forecast.order_date.month": "Month",
-                        "value": "Revenue ($)",
+                        "Month": "Month",
+                        "value": "Revenue (RM)",
                         "variable": "Series",
                     },
                 )
@@ -433,17 +563,17 @@ def render_executive_dashboard():
                 st.plotly_chart(fig_trend, use_container_width=True)
 
         with right_col:
-            if not cat_df.empty and "sales_forecast.product_category" in cat_df.columns:
-                cat_df = cat_df.sort_values("sales_forecast.total_revenue", ascending=False)
+            if not cat_df.empty and "dim_product.product_category" in cat_df.columns:
+                cat_df = cat_df.sort_values("fact_finance.total_revenue", ascending=False)
                 fig_cat = px.bar(
                     cat_df,
-                    x="sales_forecast.product_category",
-                    y=["sales_forecast.total_revenue", "sales_forecast.total_profit"],
-                    title="Revenue & Profit by Product Category",
+                    x="dim_product.product_category",
+                    y=["fact_finance.total_revenue", "fact_finance.total_net_profit"],
+                    title="Revenue & Net Profit by Product Category",
                     barmode="group",
                     labels={
-                        "sales_forecast.product_category": "Product Category",
-                        "value": "Amount ($)",
+                        "dim_product.product_category": "Product Category",
+                        "value": "Amount (RM)",
                         "variable": "Metric",
                     },
                 )
@@ -599,7 +729,7 @@ with tab_chat:
         render_chat_message(message, idx)
 
     # Accept input from either chat box or clicked starter/follow-up button
-    typed_query = st.chat_input("Ask a business finance question (e.g., 'Compare 2025 actuals vs 2026 forecast')...")
+    typed_query = st.chat_input("Ask a business finance question (e.g., 'Show total revenue by region and product category')...")
     active_query = typed_query or st.session_state.pending_prompt
 
     if active_query:
