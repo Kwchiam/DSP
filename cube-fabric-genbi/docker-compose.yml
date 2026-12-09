@@ -1,0 +1,14 @@
+
+services:
+  cube:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "4000:4000"
+      - "15000:15000"
+    env_file:
+      - .env
+    volumes:
+      - .:/cube/conf
+    restart: always

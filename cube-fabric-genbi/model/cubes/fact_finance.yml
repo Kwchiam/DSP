@@ -1,0 +1,173 @@
+cubes:
+  - name: fact_finance
+    sql_table: dbo.fact_finance
+    description: "Historical P&L actuals and operating cash flow (2021-2025) in Ringgit Malaysia (MYR)."
+
+    joins:
+      - name: dim_date
+        sql: "{CUBE}.date_key = {dim_date}.date_key"
+        relationship: many_to_one
+
+      - name: dim_geography
+        sql: "{CUBE}.geo_id = {dim_geography}.geo_id"
+        relationship: many_to_one
+
+      - name: dim_product
+        sql: "{CUBE}.product_id = {dim_product}.product_id"
+        relationship: many_to_one
+
+      - name: dim_segment
+        sql: "{CUBE}.segment_id = {dim_segment}.segment_id"
+        relationship: many_to_one
+
+    measures:
+      # --- Core Additive P&L & Cash Flow Measures (MYR) ---
+      - name: total_gross_revenue
+        sql: gross_revenue
+        type: sum
+        format: currency
+        currency: MYR
+
+      - name: total_discount
+        sql: discount_amount
+        type: sum
+        format: currency
+        currency: MYR
+
+      - name: total_revenue
+        sql: revenue
+        type: sum
+        format: currency
+        currency: MYR
+        description: "Net revenue (gross_revenue - discount_amount) in MYR."
+
+      - name: total_direct_cost
+        sql: direct_cost
+        type: sum
+        format: currency
+        currency: MYR
+
+      - name: total_gross_profit
+        sql: gross_profit
+        type: sum
+        format: currency
+        currency: MYR
+
+      - name: total_operating_expense
+        sql: operating_expense
+        type: sum
+        format: currency
+        currency: MYR
+
+      - name: total_marketing_spend
+        sql: marketing_spend
+        type: sum
+        format: currency
+        currency: MYR
+
+      - name: total_net_profit
+        sql: net_profit
+        type: sum
+        format: currency
+        currency: MYR
+        description: "Bottom-line net profit in MYR."
+
+      - name: total_operating_cash_flow
+        sql: operating_cash_flow
+        type: sum
+        format: currency
+        currency: MYR
+        description: "Operating cash flow generated in MYR."
+
+      - name: total_sales_target
+        sql: sales_target
+        type: sum
+        format: currency
+        currency: MYR
+
+      - name: total_units_sold
+        sql: units_sold
+        type: sum
+        description: "Total quantity of units or subscriptions sold."
+
+      - name: transaction_count
+        type: count
+        description: "Total number of financial transactions."
+
+      # --- Governed Non-Additive Ratios & Unit Economics ---
+      - name: gross_margin_pct
+        sql: "{total_gross_profit} * 100.0 / NULLIF({total_revenue}, 0)"
+        type: number
+        description: "Gross profit margin (%)."
+
+      - name: net_profit_margin_pct
+        sql: "{total_net_profit} * 100.0 / NULLIF({total_revenue}, 0)"
+        type: number
+        description: "Net profit margin (%)."
+
+      - name: marketing_roi_pct
+        sql: "{total_net_profit} * 100.0 / NULLIF({total_marketing_spend}, 0)"
+        type: number
+        description: "Return on marketing investment (%)."
+
+      - name: target_achievement_pct
+        sql: "{total_revenue} * 100.0 / NULLIF({total_sales_target}, 0)"
+        type: number
+        description: "Actual net revenue vs. sales target (%)."
+
+      - name: average_order_value
+        sql: "{total_revenue} / NULLIF({transaction_count}, 0)"
+        type: number
+        format: currency
+        currency: MYR
+        description: "Average net revenue per transaction in MYR."
+
+      - name: average_selling_price
+        sql: "{total_revenue} / NULLIF({total_units_sold}, 0)"
+        type: number
+        format: currency
+        currency: MYR
+        description: "Average realized selling price per unit in MYR."
+
+      - name: profit_per_unit
+        sql: "{total_net_profit} / NULLIF({total_units_sold}, 0)"
+        type: number
+        format: currency
+        currency: MYR
+        description: "Average net profit earned per unit in MYR."
+
+    dimensions:
+      - name: transaction_id
+        sql: transaction_id
+        type: string
+        primary_key: true
+        public: false
+
+      - name: date_key
+        sql: date_key
+        type: number
+        public: false
+
+      - name: geo_id
+        sql: geo_id
+        type: number
+        public: false
+
+      - name: product_id
+        sql: product_id
+        type: number
+        public: false
+
+      - name: segment_id
+        sql: segment_id
+        type: number
+        public: false
+
+    segments:
+      - name: profitable_records
+        sql: "{CUBE}.net_profit > 0"
+        description: "Filters to transactions with positive net profit."
+
+      - name: high_margin_records
+        sql: "({CUBE}.net_profit / NULLIF({CUBE}.revenue, 0)) >= 0.30"
+        description: "Filters to records achieving at least 30% net profit margin."

@@ -1,0 +1,88 @@
+cubes:
+  - name: dim_date
+    sql_table: dbo.dim_date
+    description: "Conformed calendar dimension shared across actuals and forecasts."
+
+    dimensions:
+      - name: date_key
+        sql: date_key
+        type: number
+        primary_key: true
+
+      - name: order_date
+        sql: CAST(order_date AS DATETIME2)
+        type: time
+
+      - name: year
+        sql: year
+        type: number
+
+      - name: quarter
+        sql: quarter
+        type: string
+
+      - name: month
+        sql: month
+        type: number
+
+      - name: month_name
+        sql: month_name
+        type: string
+
+      - name: year_month
+        sql: year_month
+        type: string
+
+      - name: is_forecast_year
+        sql: is_forecast_year
+        type: boolean
+
+  - name: dim_geography
+    sql_table: dbo.dim_geography
+    description: "Geographical hierarchy for telecom revenue and cost attribution."
+
+    dimensions:
+      - name: geo_id
+        sql: geo_id
+        type: number
+        primary_key: true
+
+      - name: region
+        sql: region
+        type: string
+
+      - name: country
+        sql: country
+        type: string
+
+  - name: dim_product
+    sql_table: dbo.dim_product
+    description: "Enterprise telecom product catalog and service lines."
+
+    dimensions:
+      - name: product_id
+        sql: product_id
+        type: number
+        primary_key: true
+
+      - name: product_category
+        sql: product_category
+        type: string
+
+      - name: product_name
+        sql: product_name
+        type: string
+
+  - name: dim_segment
+    sql_table: dbo.dim_segment
+    description: "Customer tier and enterprise segmentation."
+
+    dimensions:
+      - name: segment_id
+        sql: segment_id
+        type: number
+        primary_key: true
+
+      - name: customer_segment
+        sql: customer_segment
+        type: string

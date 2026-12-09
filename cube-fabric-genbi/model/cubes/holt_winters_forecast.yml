@@ -1,0 +1,94 @@
+cubes:
+  - name: holt_winters_forecast
+    sql_table: dbo.gold_holt_winters_forecast
+    description: "2026 Holt-Winters monthly revenue and profit forecasts with 95% confidence intervals (MYR)."
+
+    joins:
+      - name: dim_date
+        sql: "{CUBE}.date_key = {dim_date}.date_key"
+        relationship: many_to_one
+
+    measures:
+      # --- Revenue Forecasts (MYR) ---
+      - name: total_forecast_revenue
+        sql: forecast_revenue
+        type: sum
+        format: currency
+        currency: MYR
+        description: "Point forecast of monthly revenue in MYR."
+
+      - name: total_revenue_lower_95
+        sql: revenue_lower_95
+        type: sum
+        format: currency
+        currency: MYR
+        description: "Lower 95% confidence bound for forecasted revenue (MYR)."
+
+      - name: total_revenue_upper_95
+        sql: revenue_upper_95
+        type: sum
+        format: currency
+        currency: MYR
+        description: "Upper 95% confidence bound for forecasted revenue (MYR)."
+
+      # --- Net Profit Forecasts (MYR) ---
+      - name: total_forecast_net_profit
+        sql: forecast_net_profit # Verify exact column name (e.g., forecast_net_profit or forecast_profit)
+        type: sum
+        format: currency
+        currency: MYR
+        description: "Point forecast of monthly net profit in MYR."
+
+      - name: total_net_profit_lower_95
+        sql: net_profit_lower_95 # Verify exact column name in dbo.gold_holt_winters_forecast
+        type: sum
+        format: currency
+        currency: MYR
+
+      - name: total_net_profit_upper_95
+        sql: net_profit_upper_95 # Verify exact column name in dbo.gold_holt_winters_forecast
+        type: sum
+        format: currency
+        currency: MYR
+
+      # --- Forecasted Margin Ratio ---
+      - name: forecast_profit_margin_pct
+        sql: "{total_forecast_net_profit} * 100.0 / NULLIF({total_forecast_revenue}, 0)"
+        type: number
+        description: "Projected 2026 net profit margin (%)."
+
+    dimensions:
+      - name: forecast_pk
+        sql: "CONCAT({CUBE}.date_key, '-', {CUBE}.product_category)"
+        type: string
+        primary_key: true
+        public: false
+
+      - name: date_key
+        sql: date_key
+        type: number
+        public: false
+
+      - name: forecast_month
+        sql: CAST(forecast_month AS DATETIME2)
+        type: time
+
+      - name: year
+        sql: year
+        type: number
+
+      - name: quarter
+        sql: quarter
+        type: number
+
+      - name: month
+        sql: month
+        type: number
+
+      - name: year_month
+        sql: year_month
+        type: string
+
+      - name: product_category
+        sql: product_category
+        type: string
