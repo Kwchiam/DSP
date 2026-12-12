@@ -1,0 +1,90 @@
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+This is an [R Markdown](http://rmarkdown.rstudio.com) Notebook. When you execute code within the notebook, the results appear beneath the code. 
+
+Try executing this chunk by clicking the *Run* button within the chunk or by placing your cursor inside it and pressing *Ctrl+Shift+Enter*. 
+
+```{r}
+library(dplyr)
+library(car)       # Type II/III ANOVA & VIF
+library(lmtest)    # Breusch-Pagan & Durbin-Watson adequacy tests
+
+# 1. Load & Join Gold Tables
+sales <- read.csv("C:\\Users\\khaiw\\Downloads\\DSP\\Synthetic Dataset\\Gold\\fact_sales.csv") %>%
+  left_join(read.csv("C:\\Users\\khaiw\\Downloads\\DSP\\Synthetic Dataset\\Gold\\dim_date.csv"),      by = "date_key") %>%
+  left_join(read.csv("C:\\Users\\khaiw\\Downloads\\DSP\\Synthetic Dataset\\Gold\\dim_geography.csv"), by = "geo_id") %>%
+  left_join(read.csv("C:\\Users\\khaiw\\Downloads\\DSP\\Synthetic Dataset\\Gold\\dim_product.csv"),   by = "product_id") %>%
+  left_join(read.csv("C:\\Users\\khaiw\\Downloads\\DSP\\Synthetic Dataset\\Gold\\dim_segment.csv"),   by = "segment_id") %>%
+  left_join(read.csv("C:\\Users\\khaiw\\Downloads\\DSP\\Synthetic Dataset\\Gold\\dim_channel.csv"),   by = "channel_id") %>%
+  mutate(
+    sales_channel    = as.factor(sales_channel),
+    customer_segment = as.factor(customer_segment),
+    product_category = as.factor(product_category),
+    region           = as.factor(region),
+    quarter          = as.factor(quarter),
+    year             = as.factor(year)
+  )
+
+# 2. Distribution Inspection (Raw vs. Log-Transformed Revenue)
+summary(sales$net_revenue)
+par(mfrow = c(1, 2))
+hist(sales$net_revenue,      breaks = 40, main = "Raw Net Revenue (Right-Skewed)", xlab = "MYR")
+hist(log(sales$net_revenue), breaks = 40, main = "Log(Net Revenue) (Approx. Normal)", xlab = "Log(MYR)")
+
+# 3. Identify Significant Variables & Multi-Way ANOVA
+model_anova <- aov(
+  log(net_revenue) ~ sales_channel + customer_segment + product_category + region + quarter + year,
+  data = sales
+)
+
+# Type III ANOVA evaluates each factor after controlling for all other factors
+cat("=== Type III ANOVA Table ===\n")
+print(Anova(model_anova, type = "III"))
+
+# Post-hoc pairwise comparisons
+cat("\n=== Tukey HSD: Sales Channel ===\n")
+print(TukeyHSD(model_anova, "sales_channel"))
+
+cat("\n=== Tukey HSD: Customer Segment ===\n")
+print(TukeyHSD(model_anova, "customer_segment"))
+
+```
+
+```{r}
+# 4. Linear Regression with Continuous Covariates + Variable Selection
+model_initial <- lm(
+  log(net_revenue) ~ units_sold + discount_amount + sales_channel +
+                     customer_segment + product_category + region,
+  data = sales
+)
+
+step_initial <- step(model_initial, direction = "both", trace = 0)
+summary(step_initial)
+
+cat("\n=== Initial Model VIF ===\n")
+print(vif(step_initial))
+
+cat("\n=== Initial Model Adequacy Tests (Expected to flag omitted time & functional form) ===\n")
+print(bptest(step_initial))
+print(dwtest(step_initial))
+```
+
+
+```{r}
+model_final <- lm(
+  log(net_revenue) ~ log(units_sold) + discount_rate + product_category + year + quarter,
+  data = sales_clean
+)
+summary(model_final)
+vif(model_final)    
+bptest(model_final)
+dwtest(model_final)
+
+# 4-in-1 Residual Diagnostic Plots
+par(mfrow = c(2, 2))
+plot(model_final)
+```
+
