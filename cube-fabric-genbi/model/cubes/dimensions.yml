@@ -1,13 +1,15 @@
 cubes:
+  # 1. Conformed Calendar Dimension (2021-2026)
   - name: dim_date
     sql_table: dbo.dim_date
-    description: "Conformed calendar dimension shared across actuals and forecasts."
+    description: "Conformed daily calendar dimension covering historical actuals (2021-2025) and 2026 forecasts."
 
     dimensions:
       - name: date_key
         sql: date_key
         type: number
         primary_key: true
+        public: false
 
       - name: order_date
         sql: CAST(order_date AS DATETIME2)
@@ -16,6 +18,10 @@ cubes:
       - name: year
         sql: year
         type: number
+
+      - name: fiscal_year
+        sql: fiscal_year
+        type: string
 
       - name: quarter
         sql: quarter
@@ -33,19 +39,25 @@ cubes:
         sql: year_month
         type: string
 
+      - name: is_month_end
+        sql: is_month_end
+        type: boolean
+
       - name: is_forecast_year
         sql: is_forecast_year
         type: boolean
 
+  # 2. Geography & Legal Subsidiary Dimension
   - name: dim_geography
     sql_table: dbo.dim_geography
-    description: "Geographical hierarchy for telecom revenue and cost attribution."
+    description: "Geographic regions, countries, and legal subsidiary entities."
 
     dimensions:
       - name: geo_id
         sql: geo_id
         type: number
         primary_key: true
+        public: false
 
       - name: region
         sql: region
@@ -55,34 +67,130 @@ cubes:
         sql: country
         type: string
 
+      - name: subsidiary_entity
+        sql: subsidiary_entity
+        type: string
+
+  # 3. Product Portfolio Dimension
   - name: dim_product
     sql_table: dbo.dim_product
-    description: "Enterprise telecom product catalog and service lines."
+    description: "Enterprise telecom and digital service product categories."
 
     dimensions:
       - name: product_id
         sql: product_id
         type: number
         primary_key: true
+        public: false
 
       - name: product_category
         sql: product_category
         type: string
 
-      - name: product_name
-        sql: product_name
+      - name: service_line
+        sql: service_line
         type: string
 
+      - name: unit_of_measure
+        sql: unit_of_measure
+        type: string
+
+  # 4. Customer Segment Dimension (Sales-specific)
   - name: dim_segment
     sql_table: dbo.dim_segment
-    description: "Customer tier and enterprise segmentation."
+    description: "Commercial customer segments (Enterprise, Government, SME, Consumer)."
 
     dimensions:
       - name: segment_id
         sql: segment_id
         type: number
         primary_key: true
+        public: false
 
       - name: customer_segment
         sql: customer_segment
+        type: string
+
+  # 5. Sales Channel Dimension (Sales-specific)
+  - name: dim_channel
+    sql_table: dbo.dim_channel
+    description: "Go-to-market sales channels and commission structures."
+
+    dimensions:
+      - name: channel_id
+        sql: channel_id
+        type: number
+        primary_key: true
+        public: false
+
+      - name: sales_channel
+        sql: sales_channel
+        type: string
+
+      - name: commission_rate
+        sql: commission_rate
+        type: number
+
+  # 6. Chart of Accounts Hierarchy Dimension (GL & Budget)
+  - name: dim_account
+    sql_table: dbo.dim_account
+    description: "Enterprise Chart of Accounts (4100-8100) for Income Statement and Cash Flow reporting."
+
+    dimensions:
+      - name: account_id
+        sql: account_id
+        type: number
+        primary_key: true
+        public: false
+
+      - name: account_code
+        sql: account_code
+        type: string
+
+      - name: account_name
+        sql: account_name
+        type: string
+
+      - name: account_category
+        sql: account_category
+        type: string
+
+      - name: account_type
+        sql: account_type
+        type: string
+
+      - name: statement_type
+        sql: statement_type
+        type: string
+
+      - name: pnl_sign
+        sql: pnl_sign
+        type: number
+
+  # 7. Organizational Cost Center Dimension (GL & Budget)
+  - name: dim_cost_center
+    sql_table: dbo.dim_cost_center
+    description: "Organizational departments, business units, and overhead classification."
+
+    dimensions:
+      - name: cost_center_id
+        sql: cost_center_id
+        type: number
+        primary_key: true
+        public: false
+
+      - name: cost_center_code
+        sql: cost_center_code
+        type: string
+
+      - name: department
+        sql: department
+        type: string
+
+      - name: business_unit
+        sql: business_unit
+        type: string
+
+      - name: cost_center_type
+        sql: cost_center_type
         type: string
