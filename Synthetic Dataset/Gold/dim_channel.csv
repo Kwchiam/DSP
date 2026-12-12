@@ -1,0 +1,5 @@
+channel_id,sales_channel,commission_rate
+2,Partner & Reseller,0.075
+3,Digital Self-Serve,0.015
+1,Direct Enterprise,0.03
+4,Government Tender,0.02

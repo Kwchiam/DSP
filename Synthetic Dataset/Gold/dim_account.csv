@@ -1,0 +1,12 @@
+account_id,account_code,account_name,account_category,account_type,statement_type,pnl_sign
+10,7100,Depreciation & Amortization,Non-Cash Expense,Non-Operating,Income Statement,-1
+11,8100,Working Capital Adjustments,Cash Flow Bridge,Cash Flow,Cash Flow,-1
+3,4900,Sales Discounts & Rebates,Contra-Revenue,Revenue,Income Statement,-1
+4,5100,Cloud & Network Direct Costs,Cost of Goods Sold,COGS,Income Statement,-1
+7,6200,Digital & Campaign Marketing,Operating Expense,OpEx,Income Statement,-1
+8,6300,IT Infrastructure & Licensing,Operating Expense,OpEx,Income Statement,-1
+1,4100,Subscription & Recurring Revenue,Operating Revenue,Revenue,Income Statement,1
+5,5200,Data Centre Power & Cooling,Cost of Goods Sold,COGS,Income Statement,-1
+2,4200,Usage & Project Revenue,Operating Revenue,Revenue,Income Statement,1
+6,6100,Staff Salaries & Benefits,Operating Expense,OpEx,Income Statement,-1
+9,6400,Corporate Legal & Admin,Overhead,OpEx,Income Statement,-1

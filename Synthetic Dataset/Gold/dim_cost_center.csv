@@ -1,0 +1,8 @@
+cost_center_id,cost_center_code,department,business_unit,cost_center_type
+7,CC-401,Group Finance & Legal,Group Corporate,Corporate Overhead
+4,CC-201,Network Operations,TM One Enterprise,Revenue-Generating
+1,CC-101,Cloud Engineering,Credence Digital,Revenue-Generating
+2,CC-102,Cyber Defence Ops,Credence Digital,Revenue-Generating
+3,CC-103,Managed Analytics,Credence Digital,Revenue-Generating
+5,CC-202,Data Centre Facilities,Core Infra,Revenue-Generating
+6,CC-301,Growth Marketing,Commercial HQ,Shared Commercial
