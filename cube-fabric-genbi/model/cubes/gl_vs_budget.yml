@@ -1,0 +1,130 @@
+cubes:
+  - name: gl_vs_budget
+    sql: >
+      SELECT
+        CONCAT('ACT-', gl_entry_id) AS row_id,
+        ((date_key / 100) * 100) + 1 AS date_key,
+        account_id,
+        cost_center_id,
+        geo_id,
+        product_id,
+        net_amount AS actual_amount,
+        signed_pnl_amount AS actual_signed_pnl,
+        CAST(0.0 AS FLOAT) AS budget_amount,
+        CAST(0.0 AS FLOAT) AS budget_signed_pnl
+      FROM dbo.fact_gl_entries
+      UNION ALL
+      SELECT
+        CONCAT('BDG-', budget_id) AS row_id,
+        ((date_key / 100) * 100) + 1 AS date_key,
+        account_id,
+        cost_center_id,
+        geo_id,
+        product_id,
+        CAST(0.0 AS FLOAT) AS actual_amount,
+        CAST(0.0 AS FLOAT) AS actual_signed_pnl,
+        budget_amount,
+        signed_budget_amount AS budget_signed_pnl
+      FROM dbo.fact_budget
+    description: "Conformed monthly Actual GL vs. Budget variance cube across CoA, Cost Center, Geography, and Product (MYR)."
+
+    joins:
+      - name: dim_date
+        sql: "{CUBE}.date_key = {dim_date}.date_key"
+        relationship: many_to_one
+
+      - name: dim_account
+        sql: "{CUBE}.account_id = {dim_account}.account_id"
+        relationship: many_to_one
+
+      - name: dim_cost_center
+        sql: "{CUBE}.cost_center_id = {dim_cost_center}.cost_center_id"
+        relationship: many_to_one
+
+      - name: dim_geography
+        sql: "{CUBE}.geo_id = {dim_geography}.geo_id"
+        relationship: many_to_one
+
+      - name: dim_product
+        sql: "{CUBE}.product_id = {dim_product}.product_id"
+        relationship: many_to_one
+
+    measures:
+      - name: total_actual_amount
+        sql: actual_amount
+        type: sum
+        format: currency
+        currency: MYR
+        description: "Actual unsigned GL amount (MYR). Best used for single-account expense comparisons."
+
+      - name: total_budget_amount
+        sql: budget_amount
+        type: sum
+        format: currency
+        currency: MYR
+        description: "Budgeted unsigned amount (MYR)."
+
+      - name: raw_amount_variance
+        sql: "{total_actual_amount} - {total_budget_amount}"
+        type: number
+        format: currency
+        currency: MYR
+        description: "Actual minus Budget (positive = higher spend or revenue than planned)."
+
+      - name: raw_variance_pct
+        sql: "({total_actual_amount} - {total_budget_amount}) * 100.0 / NULLIF({total_budget_amount}, 0)"
+        type: number
+        description: "Percentage deviation of actual amount from budget (%)."
+
+      # --- Signed P&L Variance (Positive = Favorable, Negative = Unfavorable) ---
+      - name: total_actual_signed_pnl
+        sql: actual_signed_pnl
+        type: sum
+        format: currency
+        currency: MYR
+
+      - name: total_budget_signed_pnl
+        sql: budget_signed_pnl
+        type: sum
+        format: currency
+        currency: MYR
+
+      - name: pnl_variance
+        sql: "{total_actual_signed_pnl} - {total_budget_signed_pnl}"
+        type: number
+        format: currency
+        currency: MYR
+        description: "Favorable (>0) or Unfavorable (<0) P&L variance vs. budget in MYR."
+
+      - name: actual_revenue
+        sql: actual_signed_pnl
+        type: sum
+        format: currency
+        currency: MYR
+        filters:
+          - sql: "{dim_account.account_type} = 'Revenue'"
+
+      - name: budget_revenue
+        sql: budget_signed_pnl
+        type: sum
+        format: currency
+        currency: MYR
+        filters:
+          - sql: "{dim_account.account_type} = 'Revenue'"
+
+      - name: revenue_variance
+        sql: "COALESCE({actual_revenue}, 0) - COALESCE({budget_revenue}, 0)"
+        type: number
+        format: currency
+        currency: MYR
+
+    dimensions:
+      - name: row_id
+        sql: row_id
+        type: string
+        primary_key: true
+        public: false
+
+      - name: allocation_status
+        sql: "CASE WHEN {CUBE}.product_id IS NULL THEN 'Unallocated HQ Overhead' ELSE 'Product-Allocated' END"
+        type: string

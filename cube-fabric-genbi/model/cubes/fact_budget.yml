@@ -1,0 +1,93 @@
+cubes:
+  - name: fact_budget
+    sql_table: dbo.fact_budget
+    description: "Monthly Chart of Accounts financial budget plan (2021-2025, MYR)."
+
+    joins:
+      - name: dim_date
+        sql: "{CUBE}.date_key = {dim_date}.date_key"
+        relationship: many_to_one
+
+      - name: dim_account
+        sql: "{CUBE}.account_id = {dim_account}.account_id"
+        relationship: many_to_one
+
+      - name: dim_cost_center
+        sql: "{CUBE}.cost_center_id = {dim_cost_center}.cost_center_id"
+        relationship: many_to_one
+
+      - name: dim_geography
+        sql: "{CUBE}.geo_id = {dim_geography}.geo_id"
+        relationship: many_to_one
+
+      - name: dim_product
+        sql: "{CUBE}.product_id = {dim_product}.product_id"
+        relationship: many_to_one
+
+    measures:
+      - name: budget_line_count
+        type: count
+
+      - name: total_budget_amount
+        sql: budget_amount
+        type: sum
+        format: currency
+        currency: MYR
+        description: "Unsigned planned budget amount (MYR)."
+
+      - name: total_signed_budget
+        sql: signed_budget_amount
+        type: sum
+        format: currency
+        currency: MYR
+        description: "Signed budget P&L contribution (+Revenue, -Expenses) in MYR."
+
+      - name: budget_revenue
+        sql: budget_amount
+        type: sum
+        format: currency
+        currency: MYR
+        filters:
+          - sql: "{dim_account.account_type} = 'Revenue'"
+
+      - name: budget_cogs
+        sql: budget_amount
+        type: sum
+        format: currency
+        currency: MYR
+        filters:
+          - sql: "{dim_account.account_type} = 'COGS'"
+
+      - name: budget_opex
+        sql: budget_amount
+        type: sum
+        format: currency
+        currency: MYR
+        filters:
+          - sql: "{dim_account.account_type} = 'OpEx'"
+
+      - name: budget_marketing_spend
+        sql: budget_amount
+        type: sum
+        format: currency
+        currency: MYR
+        filters:
+          - sql: "{dim_account.account_code} = '6200'"
+
+      - name: budget_hq_overhead
+        sql: budget_amount
+        type: sum
+        format: currency
+        currency: MYR
+        filters:
+          - sql: "{dim_account.account_code} = '6400'"
+
+    dimensions:
+      - name: budget_id
+        sql: budget_id
+        type: string
+        primary_key: true
+
+      - name: allocation_status
+        sql: "CASE WHEN {CUBE}.product_id IS NULL THEN 'Unallocated HQ Overhead' ELSE 'Product-Allocated' END"
+        type: string

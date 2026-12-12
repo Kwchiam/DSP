@@ -1,0 +1,175 @@
+cubes:
+  - name: fact_gl_entries
+    sql_table: dbo.fact_gl_entries
+    description: "General Ledger journal entries by Chart of Accounts and Cost Center (2021-2025, MYR). Includes unallocated HQ overhead where product_id IS NULL."
+
+    joins:
+      - name: dim_date
+        sql: "{CUBE}.date_key = {dim_date}.date_key"
+        relationship: many_to_one
+
+      - name: dim_account
+        sql: "{CUBE}.account_id = {dim_account}.account_id"
+        relationship: many_to_one
+
+      - name: dim_cost_center
+        sql: "{CUBE}.cost_center_id = {dim_cost_center}.cost_center_id"
+        relationship: many_to_one
+
+      - name: dim_geography
+        sql: "{CUBE}.geo_id = {dim_geography}.geo_id"
+        relationship: many_to_one
+
+      - name: dim_product
+        sql: "{CUBE}.product_id = {dim_product}.product_id"
+        relationship: many_to_one
+
+    measures:
+      - name: entry_count
+        type: count
+
+      - name: total_debit
+        sql: debit_amount
+        type: sum
+        format: currency
+        currency: MYR
+
+      - name: total_credit
+        sql: credit_amount
+        type: sum
+        format: currency
+        currency: MYR
+
+      - name: total_gl_amount
+        sql: net_amount
+        type: sum
+        format: currency
+        currency: MYR
+        description: "Unsigned gross ledger movement (debit + credit) in MYR."
+
+      # --- Chart of Accounts P&L Rollups (MYR) ---
+      - name: total_revenue
+        sql: signed_pnl_amount
+        type: sum
+        format: currency
+        currency: MYR
+        filters:
+          - sql: "{dim_account.account_type} = 'Revenue'"
+        description: "Net GL Revenue (4100 + 4200 - 4900) in MYR."
+
+      - name: total_cogs
+        sql: debit_amount
+        type: sum
+        format: currency
+        currency: MYR
+        filters:
+          - sql: "{dim_account.account_type} = 'COGS'"
+        description: "Total Cost of Goods Sold (5100 + 5200) in MYR."
+
+      - name: total_opex
+        sql: debit_amount
+        type: sum
+        format: currency
+        currency: MYR
+        filters:
+          - sql: "{dim_account.account_type} = 'OpEx'"
+        description: "Total Operating Expenses (6100, 6200, 6300, 6400) in MYR."
+
+      - name: total_marketing_spend
+        sql: debit_amount
+        type: sum
+        format: currency
+        currency: MYR
+        filters:
+          - sql: "{dim_account.account_code} = '6200'"
+        description: "Digital & Campaign Marketing spend (Account 6200) in MYR."
+
+      - name: total_hq_overhead
+        sql: debit_amount
+        type: sum
+        format: currency
+        currency: MYR
+        filters:
+          - sql: "{dim_account.account_code} = '6400'"
+        description: "Unallocated Group Corporate Legal & Admin overhead (Account 6400) in MYR."
+
+      - name: total_depreciation
+        sql: debit_amount
+        type: sum
+        format: currency
+        currency: MYR
+        filters:
+          - sql: "{dim_account.account_code} = '7100'"
+        description: "Non-cash Depreciation & Amortization (Account 7100) in MYR."
+
+      - name: total_working_capital_adj
+        sql: "debit_amount - credit_amount"
+        type: sum
+        format: currency
+        currency: MYR
+        filters:
+          - sql: "{dim_account.account_code} = '8100'"
+        description: "Working capital cash flow adjustment (Account 8100) in MYR."
+
+      - name: total_net_profit
+        sql: signed_pnl_amount
+        type: sum
+        format: currency
+        currency: MYR
+        description: "Bottom-line Income Statement Net Profit (Revenue - COGS - OpEx - Depreciation) in MYR."
+
+      # --- Derived Executive KPIs ---
+      - name: total_gross_profit
+        sql: "COALESCE({total_revenue}, 0) - COALESCE({total_cogs}, 0)"
+        type: number
+        format: currency
+        currency: MYR
+
+      - name: ebitda
+        sql: "COALESCE({total_revenue}, 0) - COALESCE({total_cogs}, 0) - COALESCE({total_opex}, 0)"
+        type: number
+        format: currency
+        currency: MYR
+        description: "Earnings Before Interest, Taxes, Depreciation & Amortization (MYR)."
+
+      - name: operating_cash_flow
+        sql: "COALESCE({total_net_profit}, 0) + COALESCE({total_depreciation}, 0) - COALESCE({total_working_capital_adj}, 0)"
+        type: number
+        format: currency
+        currency: MYR
+        description: "Operating Cash Flow (Net Profit + Depreciation - Working Capital Shift) in MYR."
+
+      - name: gross_margin_pct
+        sql: "{total_gross_profit} * 100.0 / NULLIF({total_revenue}, 0)"
+        type: number
+
+      - name: ebitda_margin_pct
+        sql: "{ebitda} * 100.0 / NULLIF({total_revenue}, 0)"
+        type: number
+
+      - name: net_profit_margin_pct
+        sql: "{total_net_profit} * 100.0 / NULLIF({total_revenue}, 0)"
+        type: number
+
+      - name: marketing_roi_pct
+        sql: "{total_net_profit} * 100.0 / NULLIF({total_marketing_spend}, 0)"
+        type: number
+        description: "Net profit generated per RM 100 of marketing spend (%)."
+
+    dimensions:
+      - name: gl_entry_id
+        sql: gl_entry_id
+        type: string
+        primary_key: true
+
+      - name: allocation_status
+        sql: "CASE WHEN {CUBE}.product_id IS NULL THEN 'Unallocated HQ Overhead' ELSE 'Product-Allocated' END"
+        type: string
+        description: "Distinguishes product-level postings from unallocated Group Corporate overhead."
+
+    segments:
+      - name: income_statement_entries
+        sql: "{dim_account.statement_type} = 'Income Statement'"
+
+      - name: unallocated_hq_entries
+        sql: "{CUBE}.product_id IS NULL"

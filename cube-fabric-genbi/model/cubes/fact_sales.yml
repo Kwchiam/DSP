@@ -1,0 +1,114 @@
+cubes:
+  - name: fact_sales
+    sql_table: dbo.fact_sales
+    description: "Daily commercial sales orders (2021-2025) with channel commissions, discounts, and unit economics (MYR)."
+
+    joins:
+      - name: dim_date
+        sql: "{CUBE}.date_key = {dim_date}.date_key"
+        relationship: many_to_one
+
+      - name: dim_geography
+        sql: "{CUBE}.geo_id = {dim_geography}.geo_id"
+        relationship: many_to_one
+
+      - name: dim_product
+        sql: "{CUBE}.product_id = {dim_product}.product_id"
+        relationship: many_to_one
+
+      - name: dim_segment
+        sql: "{CUBE}.segment_id = {dim_segment}.segment_id"
+        relationship: many_to_one
+
+      - name: dim_channel
+        sql: "{CUBE}.channel_id = {dim_channel}.channel_id"
+        relationship: many_to_one
+
+    measures:
+      - name: order_count
+        type: count
+        description: "Total number of commercial sales orders."
+
+      - name: total_units_sold
+        sql: units_sold
+        type: sum
+
+      - name: total_gross_revenue
+        sql: gross_revenue
+        type: sum
+        format: currency
+        currency: MYR
+
+      - name: total_discount
+        sql: discount_amount
+        type: sum
+        format: currency
+        currency: MYR
+
+      - name: total_net_revenue
+        sql: net_revenue
+        type: sum
+        format: currency
+        currency: MYR
+        description: "Net commercial revenue after discounts (MYR)."
+
+      - name: total_direct_cost
+        sql: direct_cost
+        type: sum
+        format: currency
+        currency: MYR
+        description: "Direct cost of goods/services sold (MYR)."
+
+      - name: total_gross_profit
+        sql: gross_profit
+        type: sum
+        format: currency
+        currency: MYR
+
+      - name: total_channel_commission
+        sql: channel_commission
+        type: sum
+        format: currency
+        currency: MYR
+
+      # --- Governed Non-Additive Ratios ---
+      - name: gross_margin_pct
+        sql: "{total_gross_profit} * 100.0 / NULLIF({total_net_revenue}, 0)"
+        type: number
+        description: "Commercial gross profit margin (%)."
+
+      - name: discount_rate_pct
+        sql: "{total_discount} * 100.0 / NULLIF({total_gross_revenue}, 0)"
+        type: number
+        description: "Effective discount rate as % of gross revenue."
+
+      - name: average_selling_price
+        sql: "{total_net_revenue} / NULLIF({total_units_sold}, 0)"
+        type: number
+        format: currency
+        currency: MYR
+
+      - name: profit_per_unit
+        sql: "{total_gross_profit} / NULLIF({total_units_sold}, 0)"
+        type: number
+        format: currency
+        currency: MYR
+
+    dimensions:
+      - name: sale_id
+        sql: sale_id
+        type: string
+        primary_key: true
+
+      - name: date_key
+        sql: date_key
+        type: number
+        public: false
+
+    segments:
+      - name: high_margin_orders
+        sql: "{CUBE}.gross_profit > ({CUBE}.net_revenue * 0.55)"
+        description: "Sales orders achieving >55% gross margin."
+
+      - name: direct_enterprise_orders
+        sql: "{dim_channel.sales_channel} = 'Direct Enterprise'"
