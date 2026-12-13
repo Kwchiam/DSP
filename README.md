@@ -1,148 +1,288 @@
-# 📊 Enterprise GenBI Financial Intelligence Assistant
+# 📊 Business Finance GenBI – Cube Core Semantic Model
 
-A governed **Generative Business Intelligence (GenBI)** application that enables natural-language financial analysis and 2026 forecasting in **Ringgit Malaysia (MYR / RM)**. Built on a **Microsoft Fabric Lakehouse**, governed by a **Cube Core** Kimball Star Schema semantic layer, and powered by **Google Gemini** (`gemini-3.5-flash-lite`) with an interactive **Streamlit** + **Plotly** interface.
+This project develops a semantic model for business finance analysis using **Cube Core** and integrates it with a **Generative Business Intelligence (GenBI)** application. The system enables users to ask financial questions in natural language and receive data-driven insights, tables, and visualisations.
+
+The solution uses synthetic business finance data stored in a **Microsoft Fabric Lakehouse**, follows a **Galaxy Schema** data model, and integrates **Google Gemini**, **Streamlit**, and **Plotly** to support interactive financial analysis.
 
 ---
 
 ## 🏗️ System Architecture
 
 ```mermaid
-flowchart LR
-    A[Microsoft Fabric Lakehouse<br/>Gold Star Schema Tables] -->|SQL Analytics Endpoint| B[Cube Core Semantic Layer<br/>Docker • Multi-Cube Star Schema]
-    B <-->|REST API /cubejs-api/v1/load| C[Streamlit GenBI App<br/>app.py]
-    C <-->|Text-to-Cube JSON &<br/>Self-Repair Loop| D[Google Gemini API<br/>gemini-3.5-flash-lite]
-    C --> E[Tab 1: Executive Dashboard<br/>RM KPIs & Plotly Charts]
-    C --> F[Tab 2: Conversational GenBI<br/>Charts, Tables & Narratives]
+flowchart TD
+    A[Synthetic Business Finance Data] --> B[Microsoft Fabric Lakehouse]
+    B --> C[Medallion Architecture]
+    C --> D[Gold Layer - Galaxy Schema]
+    D --> E[Cube Core Semantic Layer]
+    E --> F[Cube Core API]
+    F --> G[Streamlit GenBI Application]
+    H[User Natural Language Question] --> G
+    G <--> I[Google Gemini API]
+    G --> J[Financial Results]
+    J --> K[Tables, Charts and AI-Generated Insights]
 ```
 
-### Why a Semantic Layer with Multi-Cube Star Schema?
-Rather than querying a pre-flattened view or allowing an LLM to write raw SQL directly against warehouse tables, **Cube Core** enforces:
-- **Proper Fact Granularity:** Separates historical transactional actuals (`fact_finance`) from monthly category-level predictions (`holt_winters_forecast`) without mismatched `NULL`-padded unions.
-- **Dynamic Join Resolution:** Resolves `many_to_one` joins across conformed dimensions (`dim_date`, `dim_geography`, `dim_product`, `dim_segment`) with primary-key fan-out protection.
-- **Governed Business Logic:** Centralizes non-additive ratios (`net_profit_margin_pct`, `gross_margin_pct`, `marketing_roi_pct`, unit economics) and pre-defined segments (`high_margin_records`, `profitable_records`).
-- **Double-Count Prevention:** Automatically safeguards `holt_winters_forecast` queries against aggregating `'All Categories'` summary rows alongside individual product categories.
+### Main Components
+
+- **Microsoft Fabric Lakehouse:** Stores and prepares the synthetic business finance datasets using the Medallion Architecture.
+- **Gold Layer – Galaxy Schema:** Organises financial data into multiple fact tables connected through shared dimensions.
+- **Cube Core:** Defines standardised financial measures, dimensions, relationships, and calculation rules.
+- **Google Gemini:** Converts natural-language questions into structured Cube queries and generates financial explanations based on retrieved results.
+- **Streamlit and Plotly:** Provide the user interface and interactive financial visualisations.
 
 ---
 
-## ✨ Key Features
+## ⭐ Key Features
 
-- **Executive Summary Dashboard (Tab 1):**
-  - Live Ringgit Malaysia (`RM`) KPI cards: Historical Net Revenue (2021–2025), 2026 Forecasted Revenue, Net Profit Margin (%), and Marketing ROI (%).
-  - Interactive Plotly monthly Actual vs. 2026 Forecast trajectory chart and Revenue vs. Net Profit by Product Category breakdown.
-  - Global sidebar filters by **Region** and **Product Category** with 5-minute query caching (`@st.cache_data`).
-- **Conversational GenBI Assistant (Tab 2):**
-  - **Text-to-Cube Translation:** Converts natural-language business questions and recent conversation context into validated Cube Core JSON payloads and Plotly chart specifications.
-  - **Automatic Self-Repair Loop:** Intercepts Cube Core validation/execution errors and automatically invokes `repair_cube_query()` to correct syntax and retry execution.
-  - **Executive Insights & Exploration:** Generates MYR-formatted executive summaries, downloadable CSV tables, transparent Cube JSON payload inspection, and 3 clickable follow-up prompts per turn.
+### 1. Financial Semantic Modelling
+
+- Implements a Galaxy Schema to support different areas of business finance analysis.
+- Defines standardised financial measures and calculation rules.
+- Supports sales performance, general ledger, financial budget, and forecast analysis.
+- Provides shared dimensions for consistent financial data analysis.
+
+### 2. Executive Financial Dashboard
+
+- Displays key financial performance indicators.
+- Presents historical financial performance and 2026 forecasts.
+- Compares actual financial results against budget values.
+- Provides financial breakdowns by product category, region, and sales channel.
+
+### 3. Conversational GenBI Assistant
+
+- Converts natural-language questions into Cube Core JSON queries.
+- Retrieves governed financial data through the Cube Core API.
+- Includes an automatic query correction and retry mechanism when query execution fails.
+- Generates financial summaries and insights using Google Gemini.
+- Displays results through interactive charts and tables.
+- Supports CSV downloads and suggested follow-up questions.
 
 ---
 
-## 🗂️ Semantic Data Model
+## 🗂️ Galaxy Schema Design
 
-| Cube | Source Table (`Finance_Lakehouse`) | Grain & Role | Key Measures / Attributes |
-| :--- | :--- | :--- | :--- |
-| **`fact_finance`** | `dbo.fact_finance` | Fact — 7,200 historical transactions (2021–2025) | `total_revenue`, `total_net_profit`, `total_operating_cash_flow`, `gross_margin_pct`, `net_profit_margin_pct`, `marketing_roi_pct`, `average_selling_price`, `profit_per_unit`, `transaction_count` |
-| **`holt_winters_forecast`** | `dbo.gold_holt_winters_forecast` | Fact — 2026 monthly forecasts by product category | `total_forecast_revenue`, `total_revenue_lower_95`, `total_revenue_upper_95`, `total_forecast_net_profit`, `forecast_profit_margin_pct` |
-| **`dim_date`** | `dbo.dim_date` | Conformed Calendar Dimension | `order_date`, `year`, `quarter` (`Q1`–`Q4`), `month`, `month_name`, `year_month`, `is_forecast_year` |
-| **`dim_geography`** | `dbo.dim_geography` | Geography Dimension | `region` (`APAC`, `EMEA`, `North America`), `country` |
-| **`dim_product`** | `dbo.dim_product` | Product Dimension | `product_category`, `product_name` |
-| **`dim_segment`** | `dbo.dim_segment` | Customer Dimension | `customer_segment` |
+The semantic model follows a Galaxy Schema consisting of four physical fact tables and seven shared dimension tables.
+
+### Fact Tables
+
+| Fact Table | Description |
+|---|---|
+| `fact_sales` | Stores daily sales transactions, including revenue, discounts, direct costs, commissions, and gross profit. |
+| `fact_gl_entries` | Stores general ledger entries for financial reporting, including revenue, expenses, profit, and cash flow-related information. |
+| `fact_budget` | Stores monthly financial budget records based on accounts, cost centres, geography, and products. |
+| `fact_holt_winters_forecast` | Stores monthly 2026 revenue and net profit forecasts with 95% confidence intervals. |
+
+### Dimension Tables
+
+| Dimension Table | Description |
+|---|---|
+| `dim_date` | Provides date-related attributes such as year, quarter, month, and fiscal year. |
+| `dim_geography` | Contains geographical information such as region, country, and subsidiary entity. |
+| `dim_product` | Describes product categories, service lines, and units of measurement. |
+| `dim_segment` | Contains customer segment information. |
+| `dim_channel` | Describes sales channels and commission rates. |
+| `dim_account` | Contains Chart of Accounts information, including account codes, categories, and types. |
+| `dim_cost_center` | Provides organisational information such as departments and business units. |
+
+### Logical Actual vs. Budget Model
+
+In addition to the physical fact tables, a logical Cube model combines general ledger and budget records into a common structure. This model supports actual-versus-budget comparisons and financial variance analysis without requiring an additional physical Gold Layer table.
+
+### Semantic Measures
+
+The semantic model defines financial measures and calculated indicators, including:
+
+- Revenue and net revenue
+- Gross profit and net profit
+- Direct costs and operating expenses
+- Marketing expenditure
+- Budget amounts and financial variances
+- EBITDA and operating cash flow
+- Gross profit margin and net profit margin
+- Marketing ROI
+- Forecasted revenue and net profit
 
 ---
 
 ## 📁 Project Structure
 
 ```text
-.
-├── app.py                              # Streamlit GenBI dashboard & conversational app
-├── docker-compose.yml                  # Cube Core container configuration
-├── model/
-│   └── cubes/
-│       ├── fact_finance.yml            # Historical P&L & Cash Flow fact cube
-│       ├── holt_winters_forecast.yml   # 2026 Holt-Winters forecast cube (95% CI)
-│       └── dimensions.yml              # Conformed Star Schema dimensions
-├── requirements.txt                    # Python dependencies
-├── .env.example                        # Environment variable template (do not commit .env)
+DSP/
+│
+├── cube-fabric-genbi/
+│   ├── app.py
+│   ├── cube.js
+│   ├── Dockerfile
+│   ├── docker-compose.yml
+│   ├── requirements.txt
+│   │
+│   └── model/
+│       └── cubes/
+│           ├── fact_sales.yml
+│           ├── fact_gl_entries.yml
+│           ├── fact_budget.yml
+│           ├── gl_vs_budget.yml
+│           ├── holt_winters_forecast.yml
+│           └── dimensions.yml
+│
 └── README.md
 ```
+
+---
+
+## 🛠️ Technologies Used
+
+| Component | Technology |
+|---|---|
+| Data Processing | Python, PySpark |
+| Data Platform | Microsoft Fabric Lakehouse |
+| Data Architecture | Medallion Architecture, Galaxy Schema |
+| Semantic Layer | Cube Core |
+| Containerisation | Docker Desktop |
+| Generative AI | Google Gemini API |
+| Application Interface | Streamlit |
+| Data Visualisation | Plotly |
+| Data Manipulation | Pandas |
 
 ---
 
 ## 🚀 Getting Started
 
 ### Prerequisites
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (for Cube Core)
-- Python 3.10+
-- A **Microsoft Fabric Lakehouse** SQL Analytics Endpoint connection
-- A **Google Gemini API Key** ([Google AI Studio](https://aistudio.google.com/app/apikey))
+
+Before running the application, ensure that the following are available:
+
+- Docker Desktop
+- Python 3.10 or later
+- Microsoft Fabric Lakehouse with the required Gold Layer tables
+- Microsoft Entra application registration for service principal authentication
+- Google Gemini API key
 
 ### 1. Clone the Repository
+
 ```bash
-git clone [https://github.com/](https://github.com/)<your-username>/<your-repo-name>.git
-cd <your-repo-name>
+git clone https://github.com/Kwchiam/DSP.git
+cd DSP/cube-fabric-genbi
 ```
 
 ### 2. Configure Environment Variables
-Create a `.env` file in the project root (never commit this file to GitHub):
+
+Create a `.env` file inside the `cube-fabric-genbi` directory.
+
+Configure the Microsoft Fabric SQL Analytics Endpoint connection:
 
 ```env
-# Cube Core & Microsoft Fabric Lakehouse Connection
-CUBEJS_DB_TYPE=mssql
-CUBEJS_DB_HOST=<your-fabric-sql-analytics-endpoint>.datawarehouse.fabric.microsoft.com
-CUBEJS_DB_NAME=Finance_Lakehouse
-CUBEJS_DB_USER=<your-username>
-CUBEJS_DB_PASS=<your-password>
-CUBEJS_DB_SSL=true
-CUBEJS_DEV_MODE=true
-CUBEJS_API_SECRET=<your-local-secret>
+# Microsoft Fabric SQL Analytics Endpoint
+CUBEJS_DB_HOST=<your-fabric-sql-endpoint>
+CUBEJS_DB_PORT=1433
+CUBEJS_DB_NAME=<your-lakehouse-database>
+CUBEJS_DB_USER=<your-entra-application-client-id>
+CUBEJS_DB_PASS=<your-entra-client-secret>
+CUBEJS_DB_AZURE_TENANT_ID=<your-entra-tenant-id>
 
-# Streamlit / GenBI Settings
+# Cube Core Configuration
+CUBEJS_API_SECRET=<your-cube-api-secret>
+CUBEJS_DEV_MODE=true
+
+# GenBI Application
 CUBE_API_URL=http://localhost:4000/cubejs-api/v1/load
 GEMINI_API_KEY=<your-gemini-api-key>
 ```
 
-### 3. Start the Cube Core Semantic Layer
+Replace the placeholders with your actual connection details. Keep the `.env` file private and do not upload credentials to GitHub.
+
+### 3. Start Cube Core
+
+Open a terminal in the `cube-fabric-genbi` directory and run:
+
 ```bash
-docker compose up -d --force-recreate
+docker compose up -d --build
 ```
-Verify that all 6 cubes compile cleanly by opening **Cube Playground** at `http://localhost:4000`.
+
+Once the container is running, access Cube Playground:
+
+```text
+http://localhost:4000
+```
+
+Check that the semantic models compile successfully and that Cube Core can connect to the Microsoft Fabric Lakehouse.
 
 ### 4. Install Python Dependencies
+
+Install the required Python libraries:
+
 ```bash
 pip install -r requirements.txt
 ```
-*(Or install directly: `pip install streamlit pandas plotly requests google-genai`)*
 
-### 5. Launch the Streamlit Application
+### 5. Configure the Gemini API Key
+
+Obtain a Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey).
+
+Set the `GEMINI_API_KEY` environment variable or provide the key through the application's configuration panel.
+
+### 6. Run the GenBI Application
+
+From the `cube-fabric-genbi` directory, run:
+
 ```bash
 streamlit run app.py
 ```
-Open `http://localhost:8501` in your browser. If `GEMINI_API_KEY` is not set as an environment variable, paste it into the sidebar configuration panel.
+
+Open the application in your browser:
+
+```text
+http://localhost:8501
+```
+
+Ensure that Docker Desktop, Cube Core, and the Microsoft Fabric connection are running before submitting financial questions.
 
 ---
 
-## 💬 Example GenBI Prompts
+## 💬 Example Natural-Language Questions
 
-- *"Show monthly historical revenue and net profit trend."*
-- *"Show total revenue and net profit margin % by product category."*
-- *"Which region has the highest marketing ROI %?"*
-- *"Compare monthly operating cash flow vs. net profit in 2024."*
-- *"Show 2026 forecasted revenue and 95% confidence bounds by product category."*
-- *"Which customer segments generate the highest revenue for high-margin records?"*
+The following questions demonstrate the types of financial analysis supported by the GenBI application:
+
+**Sales Analysis**
+- Show net revenue and gross margin across sales channels and regions.
+- Which customer segment generates the highest sales revenue?
+
+**Financial Performance**
+- Show the operating expenses by department and cost centre in 2025.
+- What are the total revenue and net profit for the selected period?
+- Compare financial performance across product categories.
+
+**Budget Analysis**
+- Show actual versus budget variance by Chart of Accounts category.
+- Which financial account has the largest unfavourable budget variance?
+
+**Forecast Analysis**
+- Show the monthly forecasted revenue for 2026 by product category.
+- Display the forecasted net profit and its 95% confidence intervals.
 
 ---
 
-## 🛠️ Tech Stack
+## 🔄 GenBI Query Workflow
 
-| Layer | Technology |
-| :--- | :--- |
-| **Cloud Data Platform** | Microsoft Fabric Lakehouse (Gold Layer) |
-| **Semantic Layer** | Cube Core (Docker, YAML Data Modeling) |
-| **Generative AI** | Google Gemini API (`google-genai`, `gemini-3.5-flash-lite`) |
-| **Web & Visualization** | Streamlit, Plotly Express, Pandas |
+The application follows a semantic layer-based GenBI workflow:
+
+1. **Natural-Language Input:** The user submits a financial question through the Streamlit interface.
+2. **Query Generation:** Google Gemini interprets the question and generates a structured Cube Core JSON query.
+3. **Data Retrieval:** Cube Core executes the query using the predefined semantic model and retrieves the required financial data from Microsoft Fabric.
+4. **Query Correction:** If query validation or execution fails, the application attempts to repair the query and execute it again.
+5. **Insight Generation:** The retrieved results are passed to Gemini to generate a financial explanation.
+6. **Visualisation:** Streamlit displays the results through financial summaries, tables, and interactive Plotly charts.
+
+---
+
+## 📌 Project Purpose
+
+This project is developed as part of an academic research study on developing a semantic model for business finance to support natural-language business intelligence. It explores how Cube Core can provide standardised financial definitions and support integration with a GenBI application.
+
+The synthetic dataset is used to evaluate the functionality and suitability of the developed framework rather than to represent the actual financial performance of a real organisation.
 
 ---
 
 ## 📄 License
 
-This project was developed for academic research and thesis evaluation. Feel free to adapt or extend it with attribution.
+This project is developed for academic research and educational purposes.
