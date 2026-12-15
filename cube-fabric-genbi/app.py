@@ -12,13 +12,16 @@ from google.genai import types
 # 1. PAGE CONFIGURATION & GALAXY SCHEMA DEFINITION
 # =============================================================================
 st.set_page_config(
-    page_title="GenBI Financial Intelligence",
-    page_icon="📊",
+    page_title="GenBI Financial Intelligence Assistance",
+    page_icon="💠",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
 CUBE_API_URL = os.getenv("CUBE_API_URL", "http://localhost:4000/cubejs-api/v1/load")
+
+# Corporate Teal & Slate Palette for Plotly Charts
+STUDIO_PALETTE = ["#0F766E", "#1D4ED8", "#0284C7", "#D97706", "#475569", "#0D9488"]
 
 CUBE_SCHEMA = """
 ENTERPRISE GALAXY SCHEMA (11 Tables / 5 Fact & Bridge Cubes + 7 Dimensions, Currency: Ringgit Malaysia / MYR)
@@ -190,7 +193,484 @@ STARTER_PROMPTS = [
 
 
 # =============================================================================
-# 2. SESSION STATE & SECRETS INITIALIZATION
+# 2. EXECUTIVE STUDIO UI STYLING (CSS, HERO BANNER & KPI CARDS)
+# =============================================================================
+def inject_studio_css():
+    st.markdown(
+        """
+        <style>
+        /* Main App Canvas */
+        .stApp {
+            background-color: #F4F7F9;
+            color: #0F172A;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        /* Top Header Bar */
+        header[data-testid="stHeader"] {
+            background-color: rgba(244, 247, 249, 0.85);
+            backdrop-filter: blur(8px);
+        }
+
+        /* Main Container Spacing */
+        .block-container {
+            padding-top: 1.75rem;
+            padding-bottom: 3rem;
+            max-width: 1440px;
+        }
+
+        /* Crisp White Sidebar */
+        section[data-testid="stSidebar"] {
+            background-color: #FFFFFF;
+            border-right: 1px solid #E2E8F0;
+        }
+        section[data-testid="stSidebar"] .block-container {
+            padding-top: 1.5rem;
+        }
+        section[data-testid="stSidebar"] label,
+        section[data-testid="stSidebar"] p {
+            color: #1E293B !important;
+        }
+
+        /* Force Light Styling on Sidebar Inputs & Dropdowns (Overrides Dark Theme) */
+        section[data-testid="stSidebar"] div[data-baseweb="input"] > div,
+        section[data-testid="stSidebar"] div[data-baseweb="base-input"],
+        section[data-testid="stSidebar"] div[data-baseweb="select"] > div {
+            background-color: #F8FAFC !important;
+            border: 1px solid #CBD5E1 !important;
+            border-radius: 9px !important;
+            color: #0F172A !important;
+        }
+        section[data-testid="stSidebar"] div[data-baseweb="input"] > div:focus-within,
+        section[data-testid="stSidebar"] div[data-baseweb="select"] > div:focus-within {
+            border-color: #0F766E !important;
+            box-shadow: 0 0 0 1px #0F766E !important;
+            background-color: #FFFFFF !important;
+        }
+        section[data-testid="stSidebar"] input,
+        section[data-testid="stSidebar"] div[data-baseweb="select"] span,
+        section[data-testid="stSidebar"] div[data-baseweb="select"] div {
+            color: #0F172A !important;
+            -webkit-text-fill-color: #0F172A !important;
+        }
+        section[data-testid="stSidebar"] input::placeholder {
+            color: #64748B !important;
+            -webkit-text-fill-color: #64748B !important;
+        }
+        section[data-testid="stSidebar"] div[data-baseweb="input"] button {
+            background-color: transparent !important;
+            color: #475569 !important;
+        }
+        section[data-testid="stSidebar"] svg {
+            fill: #475569 !important;
+            color: #475569 !important;
+        }
+        section[data-testid="stSidebar"] span[data-baseweb="tag"] {
+            background-color: #CCFBF1 !important;
+            color: #0F5E63 !important;
+            border-radius: 6px !important;
+        }
+        section[data-testid="stSidebar"] span[data-baseweb="tag"] span {
+            color: #0F5E63 !important;
+            -webkit-text-fill-color: #0F5E63 !important;
+        }
+
+        /* Light-Mode Dropdown Popover Menus */
+        div[data-baseweb="popover"] > div,
+        ul[data-baseweb="menu"] {
+            background-color: #FFFFFF !important;
+            color: #0F172A !important;
+            border: 1px solid #E2E8F0 !important;
+        }
+        ul[data-baseweb="menu"] li {
+            color: #0F172A !important;
+        }
+        ul[data-baseweb="menu"] li:hover {
+            background-color: #F0FDFA !important;
+            color: #0F766E !important;
+        }
+
+        /* Sidebar Brand Block */
+        .sidebar-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding-bottom: 1rem;
+            margin-bottom: 1rem;
+            border-bottom: 1px solid #F1F5F9;
+        }
+        .sidebar-brand-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #0D4F56 0%, #0F766E 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #FFFFFF;
+            font-weight: 700;
+            font-size: 16px;
+            flex-shrink: 0;
+        }
+        .sidebar-brand-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: #0F172A;
+            line-height: 1.25;
+        }
+        .sidebar-brand-sub {
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.08em;
+            color: #64748B;
+            text-transform: uppercase;
+            margin-top: 2px;
+        }
+        .sidebar-section-label {
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            color: #64748B;
+            text-transform: uppercase;
+            margin: 1.1rem 0 0.5rem 0;
+        }
+
+        /* Executive Petrol-Teal Hero Banner */
+        .studio-hero {
+            position: relative;
+            overflow: hidden;
+            background: linear-gradient(135deg, #0B3948 0%, #0F5E63 58%, #157A7B 100%);
+            border-radius: 16px;
+            padding: 28px 34px;
+            margin-bottom: 1.35rem;
+            color: #FFFFFF;
+            box-shadow: 0 8px 24px rgba(11, 57, 72, 0.12);
+        }
+        .studio-hero::after {
+            content: "";
+            position: absolute;
+            right: -40px;
+            top: -55px;
+            width: 260px;
+            height: 260px;
+            border-radius: 50%;
+            border: 34px solid rgba(255, 255, 255, 0.06);
+            pointer-events: none;
+        }
+        .studio-hero-kicker {
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: #99F6E4;
+            margin-bottom: 6px;
+        }
+        .studio-hero-title {
+            font-size: 26px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: #FFFFFF;
+            margin: 0 0 8px 0;
+            line-height: 1.2;
+        }
+        .studio-hero-desc {
+            font-size: 14px;
+            color: rgba(255, 255, 255, 0.86);
+            max-width: 720px;
+            margin: 0 0 16px 0;
+            line-height: 1.5;
+        }
+        .studio-pill-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .studio-pill {
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            color: #F0FDFA;
+            font-size: 11.5px;
+            font-weight: 500;
+            padding: 4px 12px;
+            border-radius: 999px;
+        }
+
+        /* Soft Ice-Blue Notice Bar */
+        .studio-callout {
+            background-color: #E7F2F6;
+            border: 1px solid #CFE4EC;
+            border-radius: 10px;
+            padding: 11px 16px;
+            font-size: 13px;
+            color: #1E4E5F;
+            margin: 0.75rem 0 1.25rem 0;
+        }
+
+        /* Custom High-Contrast KPI Cards */
+        .kpi-card {
+            background-color: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-radius: 14px;
+            padding: 18px 20px;
+            min-height: 126px;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+        }
+        .kpi-card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .kpi-card-label {
+            font-size: 13px;
+            font-weight: 600;
+            color: #334155;
+        }
+        .kpi-help {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 17px;
+            height: 17px;
+            border-radius: 50%;
+            border: 1px solid #CBD5E1;
+            color: #475569;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: help;
+            flex-shrink: 0;
+        }
+        .kpi-card-value {
+            font-size: 28px;
+            font-weight: 700;
+            color: #0F172A;
+            letter-spacing: -0.02em;
+            margin: 8px 0 8px 0;
+            line-height: 1.15;
+        }
+        .kpi-badge {
+            display: inline-flex;
+            align-items: center;
+            width: fit-content;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 12.5px;
+            font-weight: 600;
+            line-height: 1.3;
+        }
+        .kpi-badge-positive {
+            background-color: #DCFCE7;
+            color: #166534;
+        }
+        .kpi-badge-negative {
+            background-color: #FEE2E2;
+            color: #991B1B;
+        }
+        .kpi-badge-teal {
+            background-color: #CCFBF1;
+            color: #0F5E63;
+            border: 1px solid #99F6E4;
+        }
+
+        /* White Card Wrappers for Charts & Expanders */
+        div[data-testid="stPlotlyChart"] {
+            background-color: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-radius: 14px;
+            padding: 12px 14px;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+        }
+        div[data-testid="stExpander"] {
+            background-color: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-radius: 12px;
+            box-shadow: 0 1px 4px rgba(15, 23, 42, 0.02);
+        }
+        div[data-testid="stExpander"] summary {
+            color: #0F172A !important;
+            font-weight: 600;
+        }
+
+        /* Navigation Tabs */
+        button[data-baseweb="tab"] {
+            font-size: 14px;
+            font-weight: 600;
+            color: #475569;
+            padding-top: 10px;
+            padding-bottom: 10px;
+        }
+        button[data-baseweb="tab"][aria-selected="true"] {
+            color: #0F766E !important;
+        }
+        div[data-baseweb="tab-highlight"] {
+            background-color: #0F766E !important;
+        }
+
+        /* Starter Prompt Pills */
+        button[kind="pills"] {
+            background-color: #FFFFFF !important;
+            border: 1px solid #CBD5E1 !important;
+            color: #1E293B !important;
+            border-radius: 999px !important;
+            font-size: 12.5px !important;
+        }
+        button[kind="pills"]:hover {
+            border-color: #0F766E !important;
+            color: #0F766E !important;
+        }
+        button[kind="pillsActive"] {
+            background-color: #0F766E !important;
+            border-color: #0F766E !important;
+            color: #FFFFFF !important;
+            border-radius: 999px !important;
+            font-size: 12.5px !important;
+        }
+
+        /* Buttons */
+        .stButton > button, .stDownloadButton > button {
+            background-color: #FFFFFF;
+            color: #0F172A;
+            border: 1px solid #CBD5E1;
+            border-radius: 9px;
+            font-weight: 600;
+            font-size: 13px;
+            transition: all 0.15s ease;
+        }
+        .stButton > button:hover, .stDownloadButton > button:hover {
+            border-color: #0F766E;
+            color: #0F766E;
+            background-color: #F0FDFA;
+        }
+
+        /* Chat Message Cards */
+        div[data-testid="stChatMessage"] {
+            background-color: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-radius: 14px;
+            padding: 16px 20px;
+            margin-bottom: 12px;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+            color: #0F172A;
+        }
+
+        /* Make st.warning / st.error / st.info text readable over light backgrounds */
+        div[data-testid="stAlert"] p,
+        div[data-testid="stAlert"] div,
+        div[data-testid="stAlert"] span {
+            color: #0F172A !important;
+            -webkit-text-fill-color: #0F172A !important;
+        }
+
+        /* Light-mode styling for st.status pipeline progress container */
+        div[data-testid="stStatusWidget"],
+        div[data-testid="stStatusWidget"] > div {
+            background-color: #FFFFFF !important;
+            border-color: #E2E8F0 !important;
+            color: #0F172A !important;
+        }
+
+        /* Light-mode styling for st.chat_input & all nested BaseWeb wrappers */
+        div[data-testid="stChatInput"] {
+            background-color: #FFFFFF !important;
+            border: 1px solid #CBD5E1 !important;
+            border-radius: 12px !important;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04) !important;
+        }
+        div[data-testid="stChatInput"]:focus-within {
+            border-color: #0F766E !important;
+            box-shadow: 0 0 0 1px #0F766E !important;
+        }
+        div[data-testid="stChatInput"] div,
+        div[data-testid="stChatInput"] div[data-baseweb="textarea"],
+        div[data-testid="stChatInput"] div[data-baseweb="base-input"] {
+            background-color: transparent !important;
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+        }
+        div[data-testid="stChatInput"] textarea {
+            background-color: transparent !important;
+            color: #0F172A !important;
+            -webkit-text-fill-color: #0F172A !important;
+            caret-color: #0F172A !important;
+        }
+        div[data-testid="stChatInput"] textarea::placeholder {
+            color: #64748B !important;
+            -webkit-text-fill-color: #64748B !important;
+        }
+        div[data-testid="stChatInput"] button {
+            background-color: transparent !important;
+            color: #0F766E !important;
+        }
+        div[data-testid="stChatInput"] button svg {
+            fill: #0F766E !important;
+            color: #0F766E !important;
+        }
+
+        /* Keep widget labels (e.g. Quick Analysis Prompts) dark on light canvas */
+        div[data-testid="stWidgetLabel"] p {
+            color: #334155 !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_hero_header():
+    st.markdown(
+        """
+        <div class="studio-hero">
+            <div class="studio-hero-kicker">Semantic Business Intelligence Workspace</div>
+            <h1 class="studio-hero-title">GenBI Financial Intelligence Assistance</h1>
+            <p class="studio-hero-desc">
+                Query governed financial measures, actual-vs-budget variances, and 2026 Holt-Winters forecasts
+                through natural language backed by Cube Core and Microsoft Fabric OneLake.
+            </p>
+            <div class="studio-pill-row">
+                <span class="studio-pill">11-Table Galaxy Schema</span>
+                <span class="studio-pill">Cube Core Semantic Governance</span>
+                <span class="studio-pill">Microsoft Fabric + Gemini RAG</span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_kpi_card(
+    label: str,
+    value: str,
+    badge_text: str | None = None,
+    badge_style: str = "teal",
+    tooltip: str | None = None,
+):
+    """Renders a high-contrast KPI card immune to Streamlit dark-mode delta overrides."""
+    tooltip_html = (
+        f'<span class="kpi-help" title="{tooltip.replace(chr(34), "&quot;")}">?</span>'
+        if tooltip
+        else ""
+    )
+    badge_html = (
+        f'<div class="kpi-badge kpi-badge-{badge_style}">{badge_text}</div>'
+        if badge_text
+        else ""
+    )
+    card_html = (
+        '<div class="kpi-card">'
+        f'<div class="kpi-card-header"><span class="kpi-card-label">{label}</span>{tooltip_html}</div>'
+        f'<div class="kpi-card-value">{value}</div>'
+        f"{badge_html}"
+        "</div>"
+    )
+    st.markdown(card_html, unsafe_allow_html=True)
+
+
+# =============================================================================
+# 3. SESSION STATE & SECRETS INITIALIZATION
 # =============================================================================
 def get_default_api_key() -> str:
     """Safely checks environment variables and Streamlit secrets without crashing locally."""
@@ -211,7 +691,7 @@ if "pending_prompt" not in st.session_state:
 
 
 # =============================================================================
-# 3. CUBE CORE DATA & VISUALIZATION HELPERS
+# 4. CUBE CORE DATA & VISUALIZATION HELPERS
 # =============================================================================
 TEXT_SUFFIXES = (
     ".month", "order_date", "forecast_month", "fiscal_year", "year_month",
@@ -236,6 +716,35 @@ def format_myr(val) -> str:
     if pd.isna(val):
         return "-"
     return f"-RM {abs(val):,.2f}" if val < 0 else f"RM {val:,.2f}"
+
+
+def format_myr_compact(val: float, include_sign: bool = False) -> str:
+    """Formats MYR numbers compactly (e.g., 1000 -> RM 1K, 1000000 -> RM 1M)."""
+    if pd.isna(val):
+        return "-"
+
+    abs_val = abs(val)
+    if val < 0:
+        sign = "-"
+    elif include_sign and val > 0:
+        sign = "+"
+    else:
+        sign = ""
+
+    if abs_val >= 1_000_000_000:
+        num = f"{abs_val / 1_000_000_000:.2f}".rstrip("0").rstrip(".") or "0"
+        suffix = "B"
+    elif abs_val >= 1_000_000:
+        num = f"{abs_val / 1_000_000:.2f}".rstrip("0").rstrip(".") or "0"
+        suffix = "M"
+    elif abs_val >= 1_000:
+        num = f"{abs_val / 1_000:.2f}".rstrip("0").rstrip(".") or "0"
+        suffix = "K"
+    else:
+        num = f"{abs_val:,.2f}".rstrip("0").rstrip(".") or "0"
+        suffix = ""
+
+    return f"{sign}RM {num}{suffix}"
 
 
 def coerce_numeric_cols(df: pd.DataFrame) -> pd.DataFrame:
@@ -335,6 +844,49 @@ def format_col_label(col_name: str) -> str:
     return clean.replace("_", " ").title()
 
 
+def apply_studio_chart_theme(fig, chart_type: str = "bar"):
+    """Applies high-contrast light-mode studio styling with non-overlapping title & legend."""
+    fig.update_layout(
+        template="plotly_white",
+        paper_bgcolor="#FFFFFF",
+        plot_bgcolor="#FFFFFF",
+        font=dict(family="Inter, Segoe UI, sans-serif", color="#0F172A", size=12),
+        title=dict(
+            font=dict(size=15, color="#0F172A"),
+            x=0.0,
+            xanchor="left",
+            y=0.96,
+            yref="container",
+            yanchor="top",
+        ),
+        margin=dict(l=20, r=20, t=92, b=24),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.03,
+            xanchor="left",
+            x=0.0,
+            title_text="",
+            font=dict(color="#0F172A", size=12),
+        ),
+        hovermode="x unified" if chart_type == "line" else "closest",
+        hoverlabel=dict(bgcolor="#0F172A", font_color="#FFFFFF", font_size=12),
+    )
+    fig.update_xaxes(
+        showgrid=False,
+        linecolor="#94A3B8",
+        tickfont=dict(color="#1E293B", size=11),
+        title_font=dict(color="#0F172A", size=12),
+    )
+    fig.update_yaxes(
+        gridcolor="#E2E8F0",
+        zerolinecolor="#94A3B8",
+        tickfont=dict(color="#1E293B", size=11),
+        title_font=dict(color="#0F172A", size=12),
+    )
+    return fig
+
+
 def build_plotly_chart(df: pd.DataFrame, chart_config: dict):
     """Builds an interactive Plotly figure from Gemini's chart specification."""
     if df.empty or len(df) < 2 or not chart_config:
@@ -372,29 +924,37 @@ def build_plotly_chart(df: pd.DataFrame, chart_config: dict):
     if chart_type == "line":
         plot_df = plot_df.sort_values(by=x_col)
         fig = px.line(
-            plot_df, x=x_col, y=y_arg, color=valid_color,
-            title=title, markers=True, labels=labels,
+            plot_df,
+            x=x_col,
+            y=y_arg,
+            color=valid_color,
+            title=title,
+            markers=True,
+            labels=labels,
+            color_discrete_sequence=STUDIO_PALETTE,
         )
     elif chart_type == "bar":
         fig = px.bar(
-            plot_df, x=x_col, y=y_arg, color=valid_color,
-            title=title, barmode="group", labels=labels,
+            plot_df,
+            x=x_col,
+            y=y_arg,
+            color=valid_color,
+            title=title,
+            barmode="group",
+            labels=labels,
+            color_discrete_sequence=STUDIO_PALETTE,
         )
     else:
         return None
 
-    fig.update_layout(
-        height=390,
-        margin=dict(l=20, r=20, t=45, b=20),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-        hovermode="x unified" if chart_type == "line" else "closest",
-    )
+    fig.update_layout(height=410)
+    apply_studio_chart_theme(fig, chart_type=chart_type)
     fig.update_traces(hovertemplate="%{x}<br>%{fullData.name}: %{y:,.2f}<extra></extra>")
     return fig
 
 
 # =============================================================================
-# 4. GEMINI GENBI PIPELINE FUNCTIONS (GOOGLE-GENAI SDK)
+# 5. GEMINI GENBI PIPELINE FUNCTIONS (GOOGLE-GENAI SDK)
 # =============================================================================
 def generate_query_and_viz(
     client: genai.Client,
@@ -508,17 +1068,35 @@ Return a JSON object with exactly two keys:
 
 
 # =============================================================================
-# 5. SIDEBAR (SETTINGS & GLOBAL DASHBOARD FILTERS)
+# 6. SIDEBAR (STUDIO BRANDING, SETTINGS & GLOBAL DASHBOARD FILTERS)
 # =============================================================================
+inject_studio_css()
+
 with st.sidebar:
-    st.header("⚙️ GenBI Configuration")
+    st.markdown(
+        """
+        <div class="sidebar-brand">
+            <div class="sidebar-brand-icon">◈</div>
+            <div>
+                <div class="sidebar-brand-title">GenBI Financial Intelligence Assistance</div>
+                <div class="sidebar-brand-sub">Semantic RAG · Enterprise Edition</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown('<div class="sidebar-section-label">Model Configuration</div>', unsafe_allow_html=True)
     api_key = st.text_input(
         "Gemini API Key",
         value=get_default_api_key(),
         type="password",
         help="Loaded automatically from GEMINI_API_KEY env/secrets if configured.",
     )
-    st.markdown("[Get a free Gemini API key](https://aistudio.google.com/app/apikey)")
+    st.markdown(
+        "<small><a href='https://aistudio.google.com/app/apikey' target='_blank' style='color:#0F766E;text-decoration:none;font-weight:600;'>Get a free Gemini API key →</a></small>",
+        unsafe_allow_html=True,
+    )
 
     model_choice = st.selectbox(
         "Gemini Model",
@@ -526,8 +1104,7 @@ with st.sidebar:
         index=0,
     )
 
-    st.divider()
-    st.subheader("🎛️ Dashboard Filters")
+    st.markdown('<div class="sidebar-section-label">Dashboard Filters</div>', unsafe_allow_html=True)
     selected_years = st.multiselect(
         "Historical Year (Actuals & Budget)",
         options=["2021", "2022", "2023", "2024", "2025"],
@@ -553,15 +1130,16 @@ with st.sidebar:
         placeholder="All Categories",
     )
 
-    st.divider()
-    if st.button("🗑️ Clear Chat History", use_container_width=True):
+    st.markdown('<div class="sidebar-section-label">Active Workspace</div>', unsafe_allow_html=True)
+    st.caption("Connected to **Cube Core Semantic Layer** & **Microsoft Fabric OneLake** (2021–2026).")
+    if st.button("Reset Conversation", use_container_width=True):
         st.session_state.messages = []
         st.session_state.pending_prompt = None
         st.rerun()
 
 
 # =============================================================================
-# 6. EXECUTIVE SUMMARY DASHBOARD (TAB 1 — GALAXY SCHEMA MULTI-FACT)
+# 7. EXECUTIVE SUMMARY DASHBOARD (TAB 1 — GALAXY SCHEMA MULTI-FACT)
 # =============================================================================
 def build_common_filters(include_product: bool = True) -> list[dict]:
     filters = []
@@ -720,21 +1298,44 @@ def render_executive_dashboard():
         margin_pct = float(kpi_gl_df.iloc[0].get("fact_gl_entries.net_profit_margin_pct") or 0) if not kpi_gl_df.empty else 0
         mkt_roi = float(kpi_gl_df.iloc[0].get("fact_gl_entries.marketing_roi_pct") or 0) if not kpi_gl_df.empty else 0
 
-        delta_sign = "+" if rev_var >= 0 else "-"
+        var_style = "positive" if rev_var >= 0 else "negative"
+        var_arrow = "↑" if rev_var >= 0 else "↓"
+
         c1, c2, c3, c4 = st.columns(4)
-        c1.metric(
-            "Actual GL Revenue",
-            f"RM {actual_rev:,.2f}",
-            delta=f"{delta_sign}RM {abs(rev_var):,.2f} vs Budget",
-        )
-        c2.metric("2026 Forecast Revenue", f"RM {forecast_rev:,.2f}")
-        c3.metric("Net Profit Margin", f"{margin_pct:.2f}%", delta=f"EBITDA {ebitda_pct:.2f}%", delta_color="off")
-        c4.metric("Marketing ROI", f"{mkt_roi:.2f}%")
+        with c1:
+            render_kpi_card(
+                label="Actual GL Revenue",
+                value=format_myr_compact(actual_rev),
+                badge_text=f"{var_arrow} {format_myr_compact(rev_var, include_sign=True)} vs Budget",
+                badge_style=var_style,
+                tooltip=f"Exact: {format_myr(actual_rev)} (Budget Variance: {format_myr(rev_var)})",
+            )
+        with c2:
+            render_kpi_card(
+                label="2026 Forecast Revenue",
+                value=format_myr_compact(forecast_rev),
+                tooltip=f"Exact: {format_myr(forecast_rev)}",
+            )
+        with c3:
+            render_kpi_card(
+                label="Net Profit Margin",
+                value=f"{margin_pct:.2f}%",
+                badge_text=f"EBITDA {ebitda_pct:.2f}%",
+                badge_style="teal",
+            )
+        with c4:
+            render_kpi_card(
+                label="Marketing ROI",
+                value=f"{mkt_roi:,.2f}%",
+            )
 
         if selected_regions or selected_years:
-            st.caption("ℹ️ Note: 2026 Holt-Winters forecasts are company-wide by Product Category (unaffected by Region or Historical Year filters).")
-
-        st.markdown("---")
+            st.markdown(
+                '<div class="studio-callout"><strong>Scope Notice:</strong> 2026 Holt-Winters forecasts are company-wide by Product Category and remain unaffected by Region or Historical Year filters.</div>',
+                unsafe_allow_html=True,
+            )
+        else:
+            st.markdown("<div style='height: 14px;'></div>", unsafe_allow_html=True)
 
         # --- Row 2: Revenue Trajectory & CoA Actual vs. Budget ---
         left_col, right_col = st.columns([1.3, 1])
@@ -771,13 +1372,12 @@ def render_executive_dashboard():
                     title="Monthly Actual GL vs. 2026 Forecasted Revenue",
                     markers=True,
                     labels={"Month": "Month", "value": "Revenue (RM)", "variable": "Series"},
+                    color_discrete_sequence=["#0F766E", "#0284C7"],
                 )
-                fig_trend.update_layout(
-                    height=380,
-                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-                )
+                fig_trend.update_layout(height=400)
+                apply_studio_chart_theme(fig_trend, chart_type="line")
                 fig_trend.update_traces(hovertemplate="%{x}<br>%{fullData.name}: RM %{y:,.2f}<extra></extra>")
-                st.plotly_chart(fig_trend, use_container_width=True)
+                st.plotly_chart(fig_trend, use_container_width=True, theme=None)
 
         with right_col:
             if not coa_var_df.empty and "dim_account.account_category" in coa_var_df.columns:
@@ -793,13 +1393,12 @@ def render_executive_dashboard():
                     title="Actual GL vs. Budget by Chart of Accounts",
                     barmode="group",
                     labels={"value": "Amount (RM)", "variable": "Plan vs Actual"},
+                    color_discrete_sequence=["#0F766E", "#3B82F6"],
                 )
-                fig_coa.update_layout(
-                    height=380,
-                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-                )
+                fig_coa.update_layout(height=400)
+                apply_studio_chart_theme(fig_coa, chart_type="bar")
                 fig_coa.update_traces(hovertemplate="%{x}<br>%{fullData.name}: RM %{y:,.2f}<extra></extra>")
-                st.plotly_chart(fig_coa, use_container_width=True)
+                st.plotly_chart(fig_coa, use_container_width=True, theme=None)
 
         # --- Row 3: Sales Channel Mix & Product P&L ---
         left_col2, right_col2 = st.columns([1, 1])
@@ -818,13 +1417,12 @@ def render_executive_dashboard():
                         "fact_sales.total_net_revenue": "Net Revenue (RM)",
                         "dim_geography.region": "Region",
                     },
+                    color_discrete_sequence=STUDIO_PALETTE,
                 )
-                fig_chan.update_layout(
-                    height=370,
-                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-                )
+                fig_chan.update_layout(height=390)
+                apply_studio_chart_theme(fig_chan, chart_type="bar")
                 fig_chan.update_traces(hovertemplate="%{x}<br>%{fullData.name}: RM %{y:,.2f}<extra></extra>")
-                st.plotly_chart(fig_chan, use_container_width=True)
+                st.plotly_chart(fig_chan, use_container_width=True, theme=None)
 
         with right_col2:
             if not cat_df.empty and "dim_product.product_category" in cat_df.columns:
@@ -840,15 +1438,14 @@ def render_executive_dashboard():
                     title="Product Revenue & Operating Net Profit",
                     barmode="group",
                     labels={"value": "Amount (RM)", "variable": "Metric"},
+                    color_discrete_sequence=["#0F766E", "#1D4ED8"],
                 )
-                fig_cat.update_layout(
-                    height=370,
-                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-                )
+                fig_cat.update_layout(height=390)
+                apply_studio_chart_theme(fig_cat, chart_type="bar")
                 fig_cat.update_traces(hovertemplate="%{x}<br>%{fullData.name}: RM %{y:,.2f}<extra></extra>")
-                st.plotly_chart(fig_cat, use_container_width=True)
+                st.plotly_chart(fig_cat, use_container_width=True, theme=None)
 
-        with st.expander("📋 View Chart of Accounts Variance & Product Tables"):
+        with st.expander("View Chart of Accounts Variance & Product Tables"):
             t1, t2 = st.columns(2)
             with t1:
                 st.markdown("**Actual vs. Budget by CoA Category**")
@@ -865,19 +1462,24 @@ def render_executive_dashboard():
 
 
 # =============================================================================
-# 7. INTERACTIVE GENBI CHATBOT (TAB 2)
+# 8. INTERACTIVE GENBI CHATBOT (TAB 2)
 # =============================================================================
 def render_chat_message(msg: dict, msg_idx: int):
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
 
         if msg.get("fig") is not None:
-            st.plotly_chart(msg["fig"], use_container_width=True, key=f"chart_{msg_idx}")
+            st.plotly_chart(
+                msg["fig"],
+                use_container_width=True,
+                theme=None,
+                key=f"chart_{msg_idx}",
+            )
 
         if msg.get("df") is not None and not msg["df"].empty:
             st.dataframe(style_financial_df(msg["df"]), use_container_width=True)
             st.download_button(
-                label="⬇️ Download CSV",
+                label="Download CSV",
                 data=msg["df"].to_csv(index=False).encode("utf-8"),
                 file_name=f"genbi_query_{msg_idx}.csv",
                 mime="text/csv",
@@ -885,7 +1487,7 @@ def render_chat_message(msg: dict, msg_idx: int):
             )
 
         if msg.get("cube_payload") is not None:
-            with st.expander("🔍 View Cube Core Semantic Payload"):
+            with st.expander("View Cube Core Semantic Payload"):
                 st.json(msg["cube_payload"])
 
         follow_ups = msg.get("follow_ups", [])
@@ -912,18 +1514,18 @@ def process_user_prompt(user_query: str):
     with st.chat_message("assistant"):
         try:
             with st.status("Running GenBI Semantic Pipeline...", expanded=True) as status:
-                st.write("🧠 Translating question into governed Cube Core Galaxy query...")
+                st.write("Translating question into governed Cube Core Galaxy query...")
                 plan = generate_query_and_viz(
                     client, model_choice, user_query, st.session_state.messages[:-1]
                 )
                 cube_payload = plan.get("cube_payload", {})
                 chart_config = plan.get("chart_config", {})
 
-                st.write("🗄️ Querying Microsoft Fabric via Cube Core...")
+                st.write("Querying Microsoft Fabric via Cube Core...")
                 try:
                     raw_data = execute_cube_query(cube_payload)
                 except ValueError as first_err:
-                    st.write("🔧 Adjusting query syntax and retrying...")
+                    st.write("Adjusting query syntax and retrying...")
                     cube_payload = repair_cube_query(
                         client, model_choice, user_query, cube_payload, str(first_err)
                     )
@@ -943,7 +1545,7 @@ def process_user_prompt(user_query: str):
                 df = coerce_numeric_cols(pd.DataFrame(raw_data))
                 fig = build_plotly_chart(df, chart_config)
 
-                st.write("💡 Generating financial insights...")
+                st.write("Generating financial insights...")
                 insight_obj = generate_insight_and_followups(
                     client, model_choice, user_query, raw_data
                 )
@@ -967,17 +1569,21 @@ def process_user_prompt(user_query: str):
 
 
 # =============================================================================
-# 8. MAIN APPLICATION LAYOUT
+# 9. MAIN APPLICATION LAYOUT
 # =============================================================================
-st.title("🤖 GenBI Financial Intelligence Assistant")
-st.caption("11-Table Enterprise Galaxy Schema • Governed by Cube Core • Powered by Microsoft Fabric & Gemini")
+render_hero_header()
 
-tab_dashboard, tab_chat = st.tabs(["📊 Executive Summary Dashboard", "💬 GenBI Conversational Assistant"])
+tab_dashboard, tab_chat = st.tabs(["Executive Summary Dashboard", "GenBI Conversational Assistant"])
 
 with tab_dashboard:
     render_executive_dashboard()
 
 with tab_chat:
+    st.markdown(
+        '<div class="studio-callout"><strong>Natural-Language Semantic Q&A:</strong> Ask questions across Sales, General Ledger, Cost Centers, Budget Variance, or 2026 Forecasts without writing SQL.</div>',
+        unsafe_allow_html=True,
+    )
+
     picked_pill = st.pills(
         "Quick Analysis Prompts:",
         options=STARTER_PROMPTS,
