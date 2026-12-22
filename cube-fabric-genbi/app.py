@@ -23,6 +23,28 @@ CUBE_API_URL = os.getenv("CUBE_API_URL", "http://localhost:4000/cubejs-api/v1/lo
 # Corporate Teal & Slate Palette for Plotly Charts
 STUDIO_PALETTE = ["#0F766E", "#1D4ED8", "#0284C7", "#D97706", "#475569", "#0D9488"]
 
+# Legacy forecast member aliases -> unified financial_forecast cube
+FORECAST_MEMBER_ALIASES = {
+    "holt_winters_forecast.product_category": "dim_product.product_category",
+    "financial_forecast.product_category": "dim_product.product_category",
+    "holt_winters_forecast.total_forecast_revenue": "financial_forecast.forecast_revenue",
+    "holt_winters_forecast.total_revenue_lower_95": "financial_forecast.revenue_lower_95",
+    "holt_winters_forecast.total_revenue_upper_95": "financial_forecast.revenue_upper_95",
+    "holt_winters_forecast.total_forecast_net_profit": "financial_forecast.forecast_net_profit",
+    "holt_winters_forecast.total_net_profit_lower_95": "financial_forecast.net_profit_lower_95",
+    "holt_winters_forecast.total_net_profit_upper_95": "financial_forecast.net_profit_upper_95",
+    "holt_winters_forecast.forecast_profit_margin_pct": "financial_forecast.forecast_profit_margin_pct",
+    "holt_winters_forecast.avg_holdout_mape_pct": "financial_forecast.holdout_2025_mape_pct",
+    "holt_winters_forecast.forecast_month": "financial_forecast.forecast_month",
+    "holt_winters_forecast.forecast_month.month": "financial_forecast.forecast_month.month",
+    "holt_winters_forecast.year": "financial_forecast.year",
+    "holt_winters_forecast.quarter": "financial_forecast.quarter",
+    "holt_winters_forecast.month": "financial_forecast.month",
+    "holt_winters_forecast.year_month": "financial_forecast.year_month",
+    "holt_winters_forecast.model_name": "financial_forecast.model_name",
+    "holt_winters_forecast.forecast_id": "financial_forecast.forecast_id",
+}
+
 CUBE_SCHEMA = """
 ENTERPRISE GALAXY SCHEMA (11 Tables / 5 Fact & Bridge Cubes + 7 Dimensions, Currency: Ringgit Malaysia / MYR)
 
@@ -133,30 +155,30 @@ Allowed Joins for gl_vs_budget:
 - dim_date, dim_account, dim_cost_center, dim_geography, dim_product
 
 =============================================================================
-CUBE 5: holt_winters_forecast (2026 Monthly Predictions & 95% Confidence Intervals)
+CUBE 5: financial_forecast (2026 Monthly Predictions & 95% Confidence Intervals — Holt-Winters & LSTM)
 =============================================================================
 Measures:
-- holt_winters_forecast.total_forecast_revenue
-- holt_winters_forecast.total_revenue_lower_95
-- holt_winters_forecast.total_revenue_upper_95
-- holt_winters_forecast.total_forecast_net_profit
-- holt_winters_forecast.total_net_profit_lower_95
-- holt_winters_forecast.total_net_profit_upper_95
-- holt_winters_forecast.forecast_profit_margin_pct
-- holt_winters_forecast.avg_holdout_mape_pct
+- financial_forecast.forecast_revenue (sum)
+- financial_forecast.revenue_lower_95 (sum)
+- financial_forecast.revenue_upper_95 (sum)
+- financial_forecast.forecast_net_profit (sum; product-level net profit before unallocated HQ overhead)
+- financial_forecast.net_profit_lower_95 (sum)
+- financial_forecast.net_profit_upper_95 (sum)
+- financial_forecast.forecast_profit_margin_pct (number)
+- financial_forecast.holdout_2025_mape_pct (avg; 2025 holdout Revenue MAPE %)
 
 Time & Cube Dimensions:
-- holt_winters_forecast.forecast_month [time]
-- holt_winters_forecast.year (2026)
-- holt_winters_forecast.quarter
-- holt_winters_forecast.month
-- holt_winters_forecast.year_month
-- holt_winters_forecast.model_name
+- financial_forecast.forecast_month [time]
+- financial_forecast.year (2026)
+- financial_forecast.quarter
+- financial_forecast.month
+- financial_forecast.year_month
+- financial_forecast.model_name (exact allowed values: 'Holt-Winters', 'LSTM')
 
-Allowed Joins for holt_winters_forecast:
+Allowed Joins for financial_forecast:
 - dim_date
 - dim_product (product_category, service_line, unit_of_measure)
-[NOTE: Atomic product rows only—no 'All Categories' rows exist. Do NOT join to dim_geography, dim_segment, dim_channel, dim_account, or dim_cost_center.]
+[NOTE: 120 rows = 5 product categories x 12 months of 2026 x 2 models ('Holt-Winters' and 'LSTM'). Atomic product rows only—no 'All Categories' rows exist. Do NOT join to dim_geography, dim_segment, dim_channel, dim_account, or dim_cost_center.]
 
 =============================================================================
 DIMENSION REFERENCE VALUES
@@ -164,6 +186,7 @@ DIMENSION REFERENCE VALUES
 - dim_geography.region: 'APAC', 'EMEA', 'North America'
 - dim_geography.country: 'Malaysia', 'Singapore', 'United Kingdom', 'Germany', 'United States', 'Canada'
 - dim_product.product_category: 'Cloud Services', 'Cybersecurity', 'Connectivity & Broadband', 'Data Centre', 'Managed IT & Analytics'
+- financial_forecast.model_name: 'Holt-Winters', 'LSTM'
 - dim_account.account_code:
   '4100' (Subscription & Recurring Revenue), '4200' (Usage & Project Revenue), '4900' (Sales Discounts & Rebates),
   '5100' (Cloud & Network Direct Costs), '5200' (Data Centre Power & Cooling),
@@ -176,19 +199,23 @@ DIMENSION REFERENCE VALUES
 =============================================================================
 CRITICAL GALAXY SCHEMA ROUTING RULES
 =============================================================================
-1. NEVER mix measures from two different fact cubes in a single query (e.g., never mix fact_sales + fact_gl_entries, or fact_gl_entries + fact_budget, or fact_gl_entries + holt_winters_forecast).
+1. NEVER mix measures from two different fact cubes in a single query (e.g., never mix fact_sales + fact_gl_entries, or fact_gl_entries + fact_budget, or fact_gl_entries + financial_forecast).
 2. For ANY Actual vs. Budget or Variance question, ALWAYS use cube `gl_vs_budget`.
 3. For Sales Channels, Customer Segments, Units Sold, Discounts, Commissions, or ASP, ALWAYS use cube `fact_sales`.
 4. For P&L, Chart of Accounts, Cost Centers, Departments, EBITDA, OpEx, Marketing ROI, HQ Overhead, or Cash Flow, ALWAYS use cube `fact_gl_entries`.
-5. For 2026 Forecasts, ALWAYS use cube `holt_winters_forecast` and group by `dim_product.product_category` (NOT `holt_winters_forecast.product_category`).
+5. For 2026 Forecasts, ALWAYS use cube `financial_forecast` (NEVER `holt_winters_forecast`) and group by `dim_product.product_category` (NOT `financial_forecast.product_category`).
 6. Filter values in Cube.js MUST always be strings inside arrays (e.g., "values": ["2023"], NOT [2023]).
+7. CRITICAL ANTI-DOUBLE-COUNTING RULE FOR `financial_forecast`:
+   - `financial_forecast` contains BOTH 'Holt-Winters' and 'LSTM' rows in the same table.
+   - NEVER aggregate `financial_forecast` measures without EITHER filtering on `financial_forecast.model_name` OR including `financial_forecast.model_name` in `dimensions` (leaving both out sums Holt-Winters + LSTM together and doubles 2026 totals to ~RM 112.50M).
+   - If the user asks to compare models or methods (e.g., Holt-Winters vs. LSTM), include `financial_forecast.model_name` in `dimensions` and omit any `model_name` filter.
 """
 
 STARTER_PROMPTS = [
     "Show actual vs. budget variance by Chart of Accounts category in Q3 2023",
     "Compare net revenue and gross margin % across sales channels and regions",
     "Break down 2025 operating expenses by department and cost center",
-    "Show 2026 monthly forecasted revenue by product category",
+    "Compare 2026 monthly forecasted revenue between Holt-Winters and LSTM for Cloud Services",
 ]
 
 
@@ -474,6 +501,11 @@ def inject_studio_css():
             color: #0F5E63;
             border: 1px solid #99F6E4;
         }
+        .kpi-badge-amber {
+            background-color: #FEF3C7;
+            color: #92400E;
+            border: 1px solid #FDE68A;
+        }
 
         /* White Card Wrappers for Charts & Expanders */
         div[data-testid="stPlotlyChart"] {
@@ -627,12 +659,13 @@ def render_hero_header():
             <div class="studio-hero-kicker">Semantic Business Intelligence Workspace</div>
             <h1 class="studio-hero-title">GenBI Financial Intelligence Assistance</h1>
             <p class="studio-hero-desc">
-                Query governed financial measures, actual-vs-budget variances, and 2026 Holt-Winters forecasts
+                Query governed financial measures, actual-vs-budget variances, and 2026 Holt-Winters &amp; LSTM forecasts
                 through natural language backed by Cube Core and Microsoft Fabric OneLake.
             </p>
             <div class="studio-pill-row">
                 <span class="studio-pill">11-Table Galaxy Schema</span>
                 <span class="studio-pill">Cube Core Semantic Governance</span>
+                <span class="studio-pill">Holt-Winters &amp; LSTM Forecasting</span>
                 <span class="studio-pill">Microsoft Fabric + Gemini RAG</span>
             </div>
         </div>
@@ -777,24 +810,73 @@ def style_financial_df(df: pd.DataFrame):
     return df.style.format(fmt, na_rep="-")
 
 
-def sanitize_cube_payload(payload: dict) -> dict:
-    """Normalizes Cube.js filter value types and fixes legacy forecast dimension references."""
+def _remap_forecast_member(member: str) -> str:
+    """Maps legacy holt_winters_forecast.* members to financial_forecast.*."""
+    if not isinstance(member, str):
+        return member
+    if member in FORECAST_MEMBER_ALIASES:
+        return FORECAST_MEMBER_ALIASES[member]
+    if member.startswith("holt_winters_forecast."):
+        return member.replace("holt_winters_forecast.", "financial_forecast.", 1)
+    return member
+
+
+def sanitize_chart_config(chart_config: dict) -> dict:
+    """Aligns chart_config column references with remapped financial_forecast members."""
+    if not isinstance(chart_config, dict):
+        return {}
+    cfg = json.loads(json.dumps(chart_config))
+    if cfg.get("x"):
+        cfg["x"] = _remap_forecast_member(cfg["x"])
+    if cfg.get("color"):
+        cfg["color"] = _remap_forecast_member(cfg["color"])
+    y_val = cfg.get("y")
+    if isinstance(y_val, str):
+        cfg["y"] = _remap_forecast_member(y_val)
+    elif isinstance(y_val, list):
+        cfg["y"] = [_remap_forecast_member(col) for col in y_val]
+    return cfg
+
+
+def sanitize_cube_payload(payload: dict, default_forecast_method: str | None = None) -> dict:
+    """
+    Normalizes Cube.js filter value types, remaps legacy forecast members,
+    and enforces anti-double-counting on `financial_forecast`.
+    """
     cleaned = json.loads(json.dumps(payload))
     query = cleaned.get("query", {})
 
-    if "dimensions" in query:
-        query["dimensions"] = [
-            "dim_product.product_category" if d == "holt_winters_forecast.product_category" else d
-            for d in query["dimensions"]
-        ]
+    if "measures" in query and isinstance(query["measures"], list):
+        query["measures"] = [_remap_forecast_member(m) for m in query["measures"]]
 
-    if "filters" in query:
+    if "dimensions" in query and isinstance(query["dimensions"], list):
+        query["dimensions"] = [_remap_forecast_member(d) for d in query["dimensions"]]
+
+    if "timeDimensions" in query and isinstance(query["timeDimensions"], list):
+        for td in query["timeDimensions"]:
+            if isinstance(td, dict) and td.get("dimension"):
+                td["dimension"] = _remap_forecast_member(td["dimension"])
+
+    if "order" in query:
+        if isinstance(query["order"], dict):
+            query["order"] = {
+                _remap_forecast_member(k): v for k, v in query["order"].items()
+            }
+        elif isinstance(query["order"], list):
+            query["order"] = [
+                [_remap_forecast_member(pair[0]), pair[1]]
+                if isinstance(pair, list) and len(pair) == 2
+                else pair
+                for pair in query["order"]
+            ]
+
+    if "filters" in query and isinstance(query["filters"], list):
         fixed_filters = []
         for f in query["filters"]:
-            member = f.get("member", "")
-            if member == "holt_winters_forecast.product_category":
-                member = "dim_product.product_category"
-                f["member"] = member
+            if not isinstance(f, dict):
+                continue
+            member = _remap_forecast_member(f.get("member", ""))
+            f["member"] = member
 
             vals = f.get("values")
             if isinstance(vals, list):
@@ -810,13 +892,43 @@ def sanitize_cube_payload(payload: dict) -> dict:
             fixed_filters.append(f)
         query["filters"] = fixed_filters
 
+    # Anti-double-counting guardrail for unified financial_forecast cube
+    measures = query.get("measures", [])
+    uses_forecast = any(
+        isinstance(m, str) and m.startswith("financial_forecast.") for m in measures
+    )
+    if uses_forecast:
+        dims = query.get("dimensions", [])
+        filters = query.get("filters", [])
+        has_model_dim = "financial_forecast.model_name" in dims
+        has_model_filter = any(
+            isinstance(f, dict) and f.get("member") == "financial_forecast.model_name"
+            for f in filters
+        )
+        if not has_model_dim and not has_model_filter:
+            if default_forecast_method == "Compare Both":
+                dims.append("financial_forecast.model_name")
+                query["dimensions"] = dims
+            else:
+                target_model = (
+                    default_forecast_method
+                    if default_forecast_method in ("Holt-Winters", "LSTM")
+                    else "Holt-Winters"
+                )
+                filters.append({
+                    "member": "financial_forecast.model_name",
+                    "operator": "equals",
+                    "values": [target_model],
+                })
+                query["filters"] = filters
+
     cleaned["query"] = query
     return cleaned
 
 
-def execute_cube_query(payload: dict) -> list[dict]:
+def execute_cube_query(payload: dict, default_forecast_method: str | None = None) -> list[dict]:
     """Executes a live POST request against Cube Core with Continue-Wait handling."""
-    safe_payload = sanitize_cube_payload(payload)
+    safe_payload = sanitize_cube_payload(payload, default_forecast_method=default_forecast_method)
     for _ in range(8):
         response = requests.post(CUBE_API_URL, json=safe_payload, timeout=30)
         if response.status_code == 200:
@@ -892,11 +1004,12 @@ def build_plotly_chart(df: pd.DataFrame, chart_config: dict):
     if df.empty or len(df) < 2 or not chart_config:
         return None
 
-    chart_type = chart_config.get("type", "none")
-    x_col = chart_config.get("x")
-    y_cols = chart_config.get("y")
-    color_col = chart_config.get("color")
-    title = chart_config.get("title", "Query Visualization")
+    cfg = sanitize_chart_config(chart_config)
+    chart_type = cfg.get("type", "none")
+    x_col = cfg.get("x")
+    y_cols = cfg.get("y")
+    color_col = cfg.get("color")
+    title = cfg.get("title", "Query Visualization")
 
     if chart_type == "none" or not x_col or x_col not in df.columns:
         return None
@@ -909,6 +1022,15 @@ def build_plotly_chart(df: pd.DataFrame, chart_config: dict):
     valid_y = [c for c in y_cols if c in df.columns]
     if not valid_y:
         return None
+
+    # Auto-color by model_name if both models exist in result and no color dimension was chosen
+    if (
+        not color_col
+        and "financial_forecast.model_name" in df.columns
+        and x_col != "financial_forecast.model_name"
+        and df["financial_forecast.model_name"].nunique() > 1
+    ):
+        color_col = "financial_forecast.model_name"
 
     valid_color = color_col if (color_col and color_col in df.columns and color_col != x_col) else None
 
@@ -956,11 +1078,28 @@ def build_plotly_chart(df: pd.DataFrame, chart_config: dict):
 # =============================================================================
 # 5. GEMINI GENBI PIPELINE FUNCTIONS (GOOGLE-GENAI SDK)
 # =============================================================================
+def _forecast_model_guidance(active_forecast_method: str) -> str:
+    if active_forecast_method == "Compare Both":
+        return (
+            "The user's sidebar Forecast Method is currently set to 'Compare Both'. "
+            "If the user asks about 2026 forecasts without naming a specific model, include "
+            "'financial_forecast.model_name' in 'dimensions' and omit any 'model_name' filter "
+            "so Holt-Winters and LSTM are returned side-by-side."
+        )
+    return (
+        f"The user's sidebar Forecast Method is currently set to '{active_forecast_method}'. "
+        f"If the user asks about 2026 forecasts without naming a specific model, add a filter: "
+        f'{{"member": "financial_forecast.model_name", "operator": "equals", "values": ["{active_forecast_method}"]}}. '
+        "If the user explicitly names 'Holt-Winters', 'LSTM', or asks to compare both models, follow the user's explicit request."
+    )
+
+
 def generate_query_and_viz(
     client: genai.Client,
     model_name: str,
     user_query: str,
     chat_history: list[dict],
+    active_forecast_method: str,
 ) -> dict:
     """Translates natural language + recent chat context into Cube JSON & chart config."""
     recent_turns = [
@@ -968,6 +1107,7 @@ def generate_query_and_viz(
         for m in chat_history[-4:]
     ]
     history_block = "\n".join(recent_turns) if recent_turns else "None"
+    forecast_rule = _forecast_model_guidance(active_forecast_method)
 
     prompt = f"""
 You are a GenBI semantic translation engine. Convert the user's question into a Cube.js JSON payload and a visualization config.
@@ -983,15 +1123,18 @@ Current User Question: {user_query}
 STRICT RULES:
 1. Return a JSON object with exactly two top-level keys: "cube_payload" and "chart_config".
 2. Inside "cube_payload", the root key MUST be "query".
-3. Choose ONE fact/bridge cube only (fact_sales, fact_gl_entries, fact_budget, gl_vs_budget, or holt_winters_forecast). NEVER mix measures from different fact cubes.
-4. For historical time series, use "timeDimensions": [{{"dimension": "dim_date.order_date", "granularity": "month"}}]. For 2026 forecast time series, use "timeDimensions": [{{"dimension": "holt_winters_forecast.forecast_month", "granularity": "month"}}].
+3. Choose ONE fact/bridge cube only (fact_sales, fact_gl_entries, fact_budget, gl_vs_budget, or financial_forecast). NEVER mix measures from different fact cubes. NEVER reference `holt_winters_forecast`.
+4. For historical time series, use "timeDimensions": [{{"dimension": "dim_date.order_date", "granularity": "month"}}]. For 2026 forecast time series, use "timeDimensions": [{{"dimension": "financial_forecast.forecast_month", "granularity": "month"}}].
 5. DO NOT add a "dateRange" inside "timeDimensions" unless the user explicitly specifies a time period. To filter by year or quarter, prefer standard "filters" on "dim_date.year" or "dim_date.quarter" with string values (e.g., ["2023"], ["Q3"]).
-6. When grouping by month in "timeDimensions", the returned column name is "dim_date.order_date.month" or "holt_winters_forecast.forecast_month.month".
-7. Inside "chart_config", specify:
+6. When grouping by month in "timeDimensions", the returned column name is "dim_date.order_date.month" or "financial_forecast.forecast_month.month".
+7. FORECAST MODEL ANTI-DOUBLE-COUNTING RULE:
+   - NEVER query `financial_forecast` measures without EITHER filtering on `financial_forecast.model_name` OR including `financial_forecast.model_name` in `dimensions`.
+   - {forecast_rule}
+8. Inside "chart_config", specify:
    - "type": "line" (time series), "bar" (category/variance comparisons), or "none" (single scalar KPI).
    - "x": exact column name for the x-axis.
    - "y": array of 1 to 2 exact measure names to plot.
-   - "color": optional exact dimension column name if grouping into multiple lines or grouped bars (or null if plotting 2 measures directly).
+   - "color": optional exact dimension column name if grouping into multiple lines or grouped bars (use "financial_forecast.model_name" when comparing Holt-Winters vs. LSTM; or null if plotting 2 measures directly).
    - "title": concise chart title.
 """
     response = client.models.generate_content(
@@ -1011,8 +1154,10 @@ def repair_cube_query(
     user_query: str,
     failed_payload: dict,
     error_message: str,
+    active_forecast_method: str,
 ) -> dict:
     """Self-corrects malformed Cube JSON payloads when Cube Core rejects a query."""
+    forecast_rule = _forecast_model_guidance(active_forecast_method)
     prompt = f"""
 The following Cube.js query failed validation against the Galaxy Schema. Fix the JSON query so it executes cleanly.
 
@@ -1023,7 +1168,10 @@ User Question: {user_query}
 Failed Payload: {json.dumps(failed_payload)}
 Cube API Error: {error_message}
 
-Return ONLY a valid JSON object with the root key "query". Ensure only ONE fact cube is used and all filter values are strings.
+Forecast Model Rule:
+{forecast_rule}
+
+Return ONLY a valid JSON object with the root key "query". Ensure only ONE fact cube is used, never reference `holt_winters_forecast`, always filter or group by `financial_forecast.model_name` when querying `financial_forecast`, and ensure all filter values are strings.
 """
     response = client.models.generate_content(
         model=model_name,
@@ -1053,8 +1201,8 @@ Query Results ({len(raw_data)} total rows; showing up to 60):
 {json.dumps(sample_data)}
 
 Return a JSON object with exactly two keys:
-1. "summary": A concise, executive-ready Markdown summary directly answering the question with specific numbers (formatted in RM to 2 decimal places), variances, trends, or anomalies. Do not mention JSON or database internals.
-2. "follow_ups": An array of 3 short, insightful follow-up questions the business user should explore next across Sales, General Ledger, Budget Variance, Cost Centers, or 2026 Forecasts.
+1. "summary": A concise, executive-ready Markdown summary directly answering the question with specific numbers (formatted in RM to 2 decimal places), variances, trends, or anomalies. Do not mention JSON or database internals. If results include both 'Holt-Winters' and 'LSTM' forecast models, compare them side-by-side and NEVER sum the two models together. Note that 2026 forecast net profit reflects product-level net profit before unallocated HQ overhead.
+2. "follow_ups": An array of 3 short, insightful follow-up questions the business user should explore next across Sales, General Ledger, Budget Variance, Cost Centers, or 2026 Forecasts (Holt-Winters vs. LSTM).
 """
     response = client.models.generate_content(
         model=model_name,
@@ -1129,6 +1277,12 @@ with st.sidebar:
         default=[],
         placeholder="All Categories",
     )
+    forecast_method = st.selectbox(
+        "2026 Forecast Method",
+        options=["Holt-Winters", "LSTM", "Compare Both"],
+        index=0,
+        help="Choose one forecasting model or compare Holt-Winters vs. LSTM side-by-side.",
+    )
 
     st.markdown('<div class="sidebar-section-label">Active Workspace</div>', unsafe_allow_html=True)
     st.caption("Connected to **Cube Core Semantic Layer** & **Microsoft Fabric OneLake** (2021–2026).")
@@ -1165,13 +1319,20 @@ def build_common_filters(include_product: bool = True) -> list[dict]:
 
 
 def build_forecast_filters() -> list[dict]:
+    filters = []
+    if forecast_method != "Compare Both":
+        filters.append({
+            "member": "financial_forecast.model_name",
+            "operator": "equals",
+            "values": [forecast_method],
+        })
     if selected_categories:
-        return [{
+        filters.append({
             "member": "dim_product.product_category",
             "operator": "equals",
             "values": selected_categories,
-        }]
-    return []
+        })
+    return filters
 
 
 def render_executive_dashboard():
@@ -1203,11 +1364,18 @@ def render_executive_dashboard():
         }
     }
 
-    # 3. 2026 Forecast KPI (holt_winters_forecast)
+    # 3. 2026 Forecast KPI grouped by model_name (financial_forecast)
     kpi_forecast_payload = {
         "query": {
-            "measures": ["holt_winters_forecast.total_forecast_revenue"],
+            "measures": [
+                "financial_forecast.forecast_revenue",
+                "financial_forecast.forecast_net_profit",
+                "financial_forecast.forecast_profit_margin_pct",
+                "financial_forecast.holdout_2025_mape_pct",
+            ],
+            "dimensions": ["financial_forecast.model_name"],
             "filters": forecast_filters,
+            "order": {"financial_forecast.model_name": "asc"},
         }
     }
 
@@ -1223,12 +1391,13 @@ def render_executive_dashboard():
         }
     }
 
-    # 5. Monthly 2026 Forecast Trend (holt_winters_forecast)
+    # 5. Monthly 2026 Forecast Trend grouped by model_name (financial_forecast)
     fc_trend_payload = {
         "query": {
-            "measures": ["holt_winters_forecast.total_forecast_revenue"],
+            "measures": ["financial_forecast.forecast_revenue"],
+            "dimensions": ["financial_forecast.model_name"],
             "timeDimensions": [{
-                "dimension": "holt_winters_forecast.forecast_month",
+                "dimension": "financial_forecast.forecast_month",
                 "granularity": "month",
             }],
             "filters": forecast_filters,
@@ -1293,45 +1462,116 @@ def render_executive_dashboard():
         # --- Row 1: Executive KPI Cards ---
         actual_rev = float(kpi_gl_df.iloc[0].get("fact_gl_entries.total_revenue") or 0) if not kpi_gl_df.empty else 0
         rev_var = float(kpi_var_df.iloc[0].get("gl_vs_budget.revenue_variance") or 0) if not kpi_var_df.empty else 0
-        forecast_rev = float(kpi_fc_df.iloc[0].get("holt_winters_forecast.total_forecast_revenue") or 0) if not kpi_fc_df.empty else 0
         ebitda_pct = float(kpi_gl_df.iloc[0].get("fact_gl_entries.ebitda_margin_pct") or 0) if not kpi_gl_df.empty else 0
         margin_pct = float(kpi_gl_df.iloc[0].get("fact_gl_entries.net_profit_margin_pct") or 0) if not kpi_gl_df.empty else 0
         mkt_roi = float(kpi_gl_df.iloc[0].get("fact_gl_entries.marketing_roi_pct") or 0) if not kpi_gl_df.empty else 0
 
+        fc_by_model = {}
+        if not kpi_fc_df.empty and "financial_forecast.model_name" in kpi_fc_df.columns:
+            for _, row in kpi_fc_df.iterrows():
+                fc_by_model[row["financial_forecast.model_name"]] = {
+                    "rev": float(row.get("financial_forecast.forecast_revenue") or 0),
+                    "np": float(row.get("financial_forecast.forecast_net_profit") or 0),
+                    "margin": float(row.get("financial_forecast.forecast_profit_margin_pct") or 0),
+                    "mape": float(row.get("financial_forecast.holdout_2025_mape_pct") or 0),
+                }
+
         var_style = "positive" if rev_var >= 0 else "negative"
         var_arrow = "↑" if rev_var >= 0 else "↓"
 
-        c1, c2, c3, c4 = st.columns(4)
-        with c1:
-            render_kpi_card(
-                label="Actual GL Revenue",
-                value=format_myr_compact(actual_rev),
-                badge_text=f"{var_arrow} {format_myr_compact(rev_var, include_sign=True)} vs Budget",
-                badge_style=var_style,
-                tooltip=f"Exact: {format_myr(actual_rev)} (Budget Variance: {format_myr(rev_var)})",
+        if forecast_method == "Compare Both":
+            c1, c2a, c2b, c3, c4 = st.columns(5)
+            hw_info = fc_by_model.get("Holt-Winters", {"rev": 0.0, "np": 0.0, "margin": 0.0, "mape": 0.0})
+            lstm_info = fc_by_model.get("LSTM", {"rev": 0.0, "np": 0.0, "margin": 0.0, "mape": 0.0})
+            diff_rev = lstm_info["rev"] - hw_info["rev"]
+            diff_pct = (diff_rev / hw_info["rev"] * 100.0) if hw_info["rev"] else 0.0
+
+            with c1:
+                render_kpi_card(
+                    label="Actual GL Revenue",
+                    value=format_myr_compact(actual_rev),
+                    badge_text=f"{var_arrow} {format_myr_compact(rev_var, include_sign=True)} vs Budget",
+                    badge_style=var_style,
+                    tooltip=f"Exact: {format_myr(actual_rev)} (Budget Variance: {format_myr(rev_var)})",
+                )
+            with c2a:
+                render_kpi_card(
+                    label="2026 Forecast (Holt-Winters)",
+                    value=format_myr_compact(hw_info["rev"]),
+                    badge_text=f"2025 MAPE {hw_info['mape']:.2f}%",
+                    badge_style="teal",
+                    tooltip=(
+                        f"Holt-Winters Exact Rev: {format_myr(hw_info['rev'])} | "
+                        f"Product Net Profit: {format_myr(hw_info['np'])} ({hw_info['margin']:.2f}%)"
+                    ),
+                )
+            with c2b:
+                render_kpi_card(
+                    label="2026 Forecast (LSTM)",
+                    value=format_myr_compact(lstm_info["rev"]),
+                    badge_text=f"{diff_pct:+.2f}% vs HW · MAPE {lstm_info['mape']:.2f}%",
+                    badge_style="amber",
+                    tooltip=(
+                        f"LSTM Exact Rev: {format_myr(lstm_info['rev'])} "
+                        f"({format_myr(diff_rev)} vs Holt-Winters) | "
+                        f"Product Net Profit: {format_myr(lstm_info['np'])} ({lstm_info['margin']:.2f}%)"
+                    ),
+                )
+            with c3:
+                render_kpi_card(
+                    label="Net Profit Margin",
+                    value=f"{margin_pct:.2f}%",
+                    badge_text=f"EBITDA {ebitda_pct:.2f}%",
+                    badge_style="teal",
+                )
+            with c4:
+                render_kpi_card(
+                    label="Marketing ROI",
+                    value=f"{mkt_roi:,.2f}%",
+                )
+        else:
+            c1, c2, c3, c4 = st.columns(4)
+            active_info = fc_by_model.get(
+                forecast_method, {"rev": 0.0, "np": 0.0, "margin": 0.0, "mape": 0.0}
             )
-        with c2:
-            render_kpi_card(
-                label="2026 Forecast Revenue",
-                value=format_myr_compact(forecast_rev),
-                tooltip=f"Exact: {format_myr(forecast_rev)}",
-            )
-        with c3:
-            render_kpi_card(
-                label="Net Profit Margin",
-                value=f"{margin_pct:.2f}%",
-                badge_text=f"EBITDA {ebitda_pct:.2f}%",
-                badge_style="teal",
-            )
-        with c4:
-            render_kpi_card(
-                label="Marketing ROI",
-                value=f"{mkt_roi:,.2f}%",
-            )
+            fc_badge_style = "amber" if forecast_method == "LSTM" else "teal"
+
+            with c1:
+                render_kpi_card(
+                    label="Actual GL Revenue",
+                    value=format_myr_compact(actual_rev),
+                    badge_text=f"{var_arrow} {format_myr_compact(rev_var, include_sign=True)} vs Budget",
+                    badge_style=var_style,
+                    tooltip=f"Exact: {format_myr(actual_rev)} (Budget Variance: {format_myr(rev_var)})",
+                )
+            with c2:
+                render_kpi_card(
+                    label=f"2026 Forecast Revenue ({forecast_method})",
+                    value=format_myr_compact(active_info["rev"]),
+                    badge_text=f"2025 MAPE {active_info['mape']:.2f}%",
+                    badge_style=fc_badge_style,
+                    tooltip=(
+                        f"{forecast_method} Exact Rev: {format_myr(active_info['rev'])} | "
+                        f"Product Net Profit: {format_myr(active_info['np'])} ({active_info['margin']:.2f}%)"
+                    ),
+                )
+            with c3:
+                render_kpi_card(
+                    label="Net Profit Margin",
+                    value=f"{margin_pct:.2f}%",
+                    badge_text=f"EBITDA {ebitda_pct:.2f}%",
+                    badge_style="teal",
+                )
+            with c4:
+                render_kpi_card(
+                    label="Marketing ROI",
+                    value=f"{mkt_roi:,.2f}%",
+                )
 
         if selected_regions or selected_years:
+            fc_scope_label = "Holt-Winters & LSTM" if forecast_method == "Compare Both" else forecast_method
             st.markdown(
-                '<div class="studio-callout"><strong>Scope Notice:</strong> 2026 Holt-Winters forecasts are company-wide by Product Category and remain unaffected by Region or Historical Year filters.</div>',
+                f'<div class="studio-callout"><strong>Scope Notice:</strong> 2026 {fc_scope_label} forecasts are company-wide by Product Category (product-level net profit before unallocated HQ overhead) and remain unaffected by Region or Historical Year filters.</div>',
                 unsafe_allow_html=True,
             )
         else:
@@ -1349,13 +1589,31 @@ def render_executive_dashboard():
                         "fact_gl_entries.total_revenue": "Actual GL Revenue",
                     })
                 )
-            if not fc_trend_df.empty and "holt_winters_forecast.forecast_month.month" in fc_trend_df.columns:
-                frames.append(
-                    fc_trend_df.rename(columns={
-                        "holt_winters_forecast.forecast_month.month": "Month",
-                        "holt_winters_forecast.total_forecast_revenue": "2026 Forecast Revenue",
-                    })
+
+            fc_series_cols = []
+            if (
+                not fc_trend_df.empty
+                and "financial_forecast.forecast_month.month" in fc_trend_df.columns
+                and "financial_forecast.model_name" in fc_trend_df.columns
+            ):
+                fc_pivot = (
+                    fc_trend_df.pivot_table(
+                        index="financial_forecast.forecast_month.month",
+                        columns="financial_forecast.model_name",
+                        values="financial_forecast.forecast_revenue",
+                        aggfunc="sum",
+                    )
+                    .reset_index()
+                    .rename(columns={"financial_forecast.forecast_month.month": "Month"})
                 )
+                rename_map = {}
+                for col in list(fc_pivot.columns):
+                    if col != "Month":
+                        new_name = f"2026 Forecast ({col})"
+                        rename_map[col] = new_name
+                        fc_series_cols.append(new_name)
+                fc_pivot = fc_pivot.rename(columns=rename_map)
+                frames.append(fc_pivot)
 
             if frames:
                 trend_df = (
@@ -1363,16 +1621,35 @@ def render_executive_dashboard():
                     if len(frames) == 2
                     else frames[0]
                 ).sort_values("Month")
-                y_series = [c for c in ["Actual GL Revenue", "2026 Forecast Revenue"] if c in trend_df.columns]
+                ordered_fc_cols = [
+                    c for c in ["2026 Forecast (Holt-Winters)", "2026 Forecast (LSTM)"]
+                    if c in trend_df.columns
+                ] + [
+                    c for c in fc_series_cols
+                    if c not in ("2026 Forecast (Holt-Winters)", "2026 Forecast (LSTM)") and c in trend_df.columns
+                ]
+                y_series = (
+                    (["Actual GL Revenue"] if "Actual GL Revenue" in trend_df.columns else [])
+                    + ordered_fc_cols
+                )
+                trend_title = (
+                    "Monthly Actual GL vs. 2026 Forecast (Holt-Winters vs. LSTM)"
+                    if forecast_method == "Compare Both"
+                    else f"Monthly Actual GL vs. 2026 Forecasted Revenue ({forecast_method})"
+                )
 
                 fig_trend = px.line(
                     trend_df,
                     x="Month",
                     y=y_series,
-                    title="Monthly Actual GL vs. 2026 Forecasted Revenue",
+                    title=trend_title,
                     markers=True,
                     labels={"Month": "Month", "value": "Revenue (RM)", "variable": "Series"},
-                    color_discrete_sequence=["#0F766E", "#0284C7"],
+                    color_discrete_map={
+                        "Actual GL Revenue": "#0F766E",
+                        "2026 Forecast (Holt-Winters)": "#0284C7",
+                        "2026 Forecast (LSTM)": "#D97706",
+                    },
                 )
                 fig_trend.update_layout(height=400)
                 apply_studio_chart_theme(fig_trend, chart_type="line")
@@ -1445,7 +1722,7 @@ def render_executive_dashboard():
                 fig_cat.update_traces(hovertemplate="%{x}<br>%{fullData.name}: RM %{y:,.2f}<extra></extra>")
                 st.plotly_chart(fig_cat, use_container_width=True, theme=None)
 
-        with st.expander("View Chart of Accounts Variance & Product Tables"):
+        with st.expander("View Chart of Accounts Variance, Product & 2026 Forecast Tables"):
             t1, t2 = st.columns(2)
             with t1:
                 st.markdown("**Actual vs. Budget by CoA Category**")
@@ -1453,6 +1730,10 @@ def render_executive_dashboard():
             with t2:
                 st.markdown("**Product P&L Performance**")
                 st.dataframe(style_financial_df(cat_df), use_container_width=True)
+
+            if not kpi_fc_df.empty:
+                st.markdown("**2026 Forecast Model Summary** *(product-level net profit before unallocated HQ overhead)*")
+                st.dataframe(style_financial_df(kpi_fc_df), use_container_width=True)
 
     except Exception as e:
         st.error(
@@ -1516,20 +1797,39 @@ def process_user_prompt(user_query: str):
             with st.status("Running GenBI Semantic Pipeline...", expanded=True) as status:
                 st.write("Translating question into governed Cube Core Galaxy query...")
                 plan = generate_query_and_viz(
-                    client, model_choice, user_query, st.session_state.messages[:-1]
+                    client,
+                    model_choice,
+                    user_query,
+                    st.session_state.messages[:-1],
+                    forecast_method,
                 )
-                cube_payload = plan.get("cube_payload", {})
-                chart_config = plan.get("chart_config", {})
+                cube_payload = sanitize_cube_payload(
+                    plan.get("cube_payload", {}),
+                    default_forecast_method=forecast_method,
+                )
+                chart_config = sanitize_chart_config(plan.get("chart_config", {}))
 
                 st.write("Querying Microsoft Fabric via Cube Core...")
                 try:
-                    raw_data = execute_cube_query(cube_payload)
+                    raw_data = execute_cube_query(
+                        cube_payload, default_forecast_method=forecast_method
+                    )
                 except ValueError as first_err:
                     st.write("Adjusting query syntax and retrying...")
-                    cube_payload = repair_cube_query(
-                        client, model_choice, user_query, cube_payload, str(first_err)
+                    repaired = repair_cube_query(
+                        client,
+                        model_choice,
+                        user_query,
+                        cube_payload,
+                        str(first_err),
+                        forecast_method,
                     )
-                    raw_data = execute_cube_query(cube_payload)
+                    cube_payload = sanitize_cube_payload(
+                        repaired, default_forecast_method=forecast_method
+                    )
+                    raw_data = execute_cube_query(
+                        cube_payload, default_forecast_method=forecast_method
+                    )
 
                 if not raw_data:
                     status.update(label="No matching records found", state="complete", expanded=False)
@@ -1580,7 +1880,7 @@ with tab_dashboard:
 
 with tab_chat:
     st.markdown(
-        '<div class="studio-callout"><strong>Natural-Language Semantic Q&A:</strong> Ask questions across Sales, General Ledger, Cost Centers, Budget Variance, or 2026 Forecasts without writing SQL.</div>',
+        '<div class="studio-callout"><strong>Natural-Language Semantic Q&A:</strong> Ask questions across Sales, General Ledger, Cost Centers, Budget Variance, or 2026 Forecasts (Holt-Winters &amp; LSTM) without writing SQL.</div>',
         unsafe_allow_html=True,
     )
 
@@ -1598,7 +1898,7 @@ with tab_chat:
         render_chat_message(message, idx)
 
     typed_query = st.chat_input(
-        "Ask about Sales Channels, Chart of Accounts, Cost Centers, Budget Variance, or 2026 Forecasts..."
+        "Ask about Sales Channels, Chart of Accounts, Cost Centers, Budget Variance, or 2026 Forecasts (Holt-Winters / LSTM)..."
     )
     active_query = typed_query or st.session_state.pending_prompt
 
