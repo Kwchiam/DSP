@@ -1,0 +1,6 @@
+model_name,product_id,product_category,rev_mae_rm,rev_rmse_rm,rev_mape_pct,np_mae_rm,np_rmse_rm,np_mape_pct
+LSTM,3,Connectivity & Broadband,26227.61,31290.83,3.72,11240.99,12732.5,5.28
+LSTM,5,Managed IT & Analytics,19126.82,23492.03,2.35,17587.33,21764.73,6.76
+LSTM,1,Cloud Services,81677.51,90931.31,8.89,26594.21,30092.68,7.52
+LSTM,2,Cybersecurity,33522.49,37683.24,3.98,16284.12,18740.41,4.94
+LSTM,4,Data Centre,27829.87,42271.25,3.12,36898.35,45737.64,16.12
