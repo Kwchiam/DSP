@@ -1,0 +1,75 @@
+cubes:
+  - name: financial_forecast
+    sql_table: dbo.fact_financial_forecast
+
+    joins:
+      - name: dim_date
+        sql: "{CUBE}.date_key = {dim_date.date_key}"
+        relationship: many_to_one
+      - name: dim_product
+        sql: "{CUBE}.product_id = {dim_product.product_id}"
+        relationship: many_to_one
+
+    dimensions:
+      - name: forecast_id
+        sql: forecast_id
+        type: string
+        primary_key: true
+
+      - name: model_name
+        sql: model_name
+        type: string
+        description: "Forecasting method used: 'Holt-Winters' or 'LSTM'"
+
+      - name: forecast_month
+        sql: forecast_month
+        type: time
+
+      - name: year
+        sql: year
+        type: number
+
+      - name: quarter
+        sql: quarter
+        type: string
+
+      - name: month
+        sql: month
+        type: number
+
+      - name: year_month
+        sql: year_month
+        type: string
+
+    measures:
+      - name: forecast_revenue
+        sql: forecast_revenue
+        type: sum
+
+      - name: forecast_net_profit
+        sql: forecast_net_profit
+        type: sum
+
+      - name: revenue_lower_95
+        sql: revenue_lower_95
+        type: sum
+
+      - name: revenue_upper_95
+        sql: revenue_upper_95
+        type: sum
+
+      - name: net_profit_lower_95
+        sql: net_profit_lower_95
+        type: sum
+
+      - name: net_profit_upper_95
+        sql: net_profit_upper_95
+        type: sum
+
+      - name: forecast_profit_margin_pct
+        sql: "100.0 * {forecast_net_profit} / NULLIF({forecast_revenue}, 0)"
+        type: number
+
+      - name: holdout_2025_mape_pct
+        sql: holdout_2025_mape_pct
+        type: avg
