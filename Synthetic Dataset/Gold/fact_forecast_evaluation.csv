@@ -1,0 +1,11 @@
+model_name,product_id,product_category,rev_mae_rm,rev_rmse_rm,rev_mape_pct,np_mae_rm,np_rmse_rm,np_mape_pct
+Holt-Winters,1,Cloud Services,109292.22,118036.18,11.21,8257.12,10730.25,2.34
+LSTM,1,Cloud Services,81677.51,90931.31,8.89,26594.21,30092.68,7.52
+Holt-Winters,2,Cybersecurity,27286.56,30731.77,3.13,8761.32,10796.0,2.52
+LSTM,2,Cybersecurity,33522.49,37683.24,3.98,16284.12,18740.41,4.94
+Holt-Winters,3,Connectivity & Broadband,12592.46,15553.83,1.73,7406.99,9636.04,3.44
+LSTM,3,Connectivity & Broadband,26227.61,31290.83,3.72,11240.99,12732.5,5.28
+Holt-Winters,4,Data Centre,10774.4,12350.27,1.23,18084.17,23823.84,8.01
+LSTM,4,Data Centre,27829.87,42271.25,3.12,36898.35,45737.64,16.12
+Holt-Winters,5,Managed IT & Analytics,9448.77,11890.76,1.25,10587.23,12304.57,4.12
+LSTM,5,Managed IT & Analytics,19126.82,23492.03,2.35,17587.33,21764.73,6.76
