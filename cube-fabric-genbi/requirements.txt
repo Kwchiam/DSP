@@ -1,5 +1,5 @@
-streamlit
-pandas
-plotly
+streamlit==1.67.0
+pandas==3.0.5
+plotly==7.2.0
 requests
-google-genai
+google-genai==3.11.1
